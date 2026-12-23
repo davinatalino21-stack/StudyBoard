@@ -36,3 +36,5 @@ O estado do servidor fica em memória e pode ser reiniciado quando o Space dormi
 
 
 Deploy automático: alterações nesta pasta são publicadas no Hugging Face pelo GitHub Actions.
+
+O endpoint `board_gpu_status` faz uma verificação breve e opcional da GPU ZeroGPU. As operações normais do quadro não solicitam GPU.
