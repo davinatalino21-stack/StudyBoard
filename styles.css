@@ -290,11 +290,118 @@ body.focus-mode .focus-float-btn { display: grid; }
     touch-action: none;
     overscroll-behavior: none;
   }
-  /* Cards e vídeos continuam salvos, mas não ocupam a tela de desenho mobile. */
+  /* Cartões, vídeos e desenhos permanecem visíveis no mesmo quadro. */
   body.mobile-draw-mode .world-layer {
-    display: none !important;
+    display: block !important;
   }
   body.mobile-draw-mode .board-grid {
     background-image: radial-gradient(#e8ebf2 1px, transparent 1px);
+  }
+}
+
+
+/* Controles essenciais de desenho no mobile. */
+.mobile-draw-toolbar { display: none; }
+.selection-marquee {
+  position: absolute;
+  z-index: 12;
+  border: 1.5px dashed #315eea;
+  border-radius: 4px;
+  background: rgba(49,94,234,.10);
+  pointer-events: none;
+}
+.selection-marquee[hidden] { display: none !important; }
+.stroke-layer .ai-selected {
+  filter: drop-shadow(0 0 2px rgba(49,94,234,.9));
+}
+@media (max-width: 960px) and (pointer: coarse) {
+  body.mobile-draw-mode .mobile-draw-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    position: absolute;
+    z-index: 30;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    min-height: 54px;
+    padding: 6px 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border: 1px solid rgba(220,225,237,.95);
+    border-radius: 15px;
+    background: rgba(255,255,255,.96);
+    box-shadow: 0 5px 24px rgba(31,42,71,.16);
+    backdrop-filter: blur(12px);
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+  }
+  .mobile-tool-button,
+  .mobile-ai-correct {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 9px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: #f3f5fa;
+    color: #48536b;
+    font-size: 20px;
+    touch-action: manipulation;
+  }
+  .mobile-tool-button.active {
+    border-color: #cbd7ff;
+    background: #eaf0ff;
+    color: #315eea;
+  }
+  .mobile-tool-button:disabled,
+  .mobile-ai-correct:disabled { opacity: .4; }
+  .mobile-ai-correct {
+    min-width: max-content;
+    padding: 0 12px;
+    background: #315eea;
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .mobile-ai-correct:disabled {
+    background: #e8ebf2;
+    color: #8992a5;
+  }
+  .mobile-color-label {
+    display: grid;
+    place-items: center;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    border: 1px solid #e3e7f0;
+    border-radius: 9px;
+    overflow: hidden;
+  }
+  .mobile-color-label input {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .mobile-size-control { width: 64px; flex: 0 0 64px; }
+  .mobile-toolbar-divider {
+    width: 1px;
+    height: 26px;
+    flex: 0 0 1px;
+    background: #e4e8f0;
+  }
+  body.mobile-draw-mode .toast {
+    display: block !important;
+    top: calc(8px + env(safe-area-inset-top));
+    bottom: auto;
+    left: 50%;
+    max-width: calc(100% - 30px);
+    font-size: 10px;
+    text-align: center;
+    z-index: 40;
   }
 }
