@@ -289,7 +289,6 @@
     resizeHandle.type = "button";
     resizeHandle.title = element.type === "video" ? "Redimensionar mantendo 16:9" : "Redimensionar cartão";
     resizeHandle.setAttribute("aria-label", "Redimensionar cartão");
-    resizeHandle.addEventListener("pointerdown", event => event.stopPropagation());
     resizeHandle.addEventListener("click", event => event.stopPropagation());
     card.appendChild(resizeHandle);
 
