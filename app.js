@@ -16,6 +16,7 @@
   let mobileDrawMode = mobileDrawMedia.matches;
   const touchPointers = new Map();
   let mobileGesture = null;
+  const selectedStrokeIds = new Set();
   let currentTool = mobileDrawMode ? "pen" : "select";
   let spacePressed = false;
   let saveTimer = null;
@@ -177,6 +178,7 @@
           vector.setAttribute("preserveAspectRatio", "xMinYMid meet");
           vector.setAttribute("color", stroke.color || "#202538");
           vector.dataset.strokeId = stroke.id;
+          if (selectedStrokeIds.has(stroke.id)) vector.classList.add("ai-selected");
           svg.appendChild(vector);
         } catch (error) {
           console.warn("[StudyBoard] Falha ao renderizar fórmula vetorial.", error);
@@ -192,6 +194,7 @@
       path.setAttribute("stroke-linecap", "round");
       path.setAttribute("stroke-linejoin", "round");
       path.dataset.strokeId = stroke.id;
+      if (selectedStrokeIds.has(stroke.id)) path.classList.add("ai-selected");
       svg.appendChild(path);
     }
   }
@@ -255,6 +258,40 @@
     button.title = autoCorrectionEnabled ? "Reconhecimento de fórmulas por IA ligado — clique para desativar" : "Reconhecimento de fórmulas por IA desligado — clique para ativar";
     const icon = button.querySelector("span");
     if (icon) icon.textContent = autoCorrectionEnabled ? "✦" : "↗";
+    const mobileButton = $("#mobileAutoCorrectBtn");
+    if (mobileButton) {
+      mobileButton.classList.toggle("active", autoCorrectionEnabled);
+      mobileButton.setAttribute("aria-pressed", String(autoCorrectionEnabled));
+      mobileButton.setAttribute("aria-label", autoCorrectionEnabled ? "Correção automática ligada" : "Correção automática desligada");
+      mobileButton.title = mobileButton.getAttribute("aria-label");
+      mobileButton.textContent = autoCorrectionEnabled ? "✦" : "↗";
+    }
+  }
+
+  function updateMobileSelectionControls() {
+    const button = $("#mobileAiCorrectBtn");
+    if (!button) return;
+    const count = selectedStrokeIds.size;
+    button.disabled = count === 0 || aiRecognitionInProgress;
+    button.textContent = count ? `Corrigir (${count})` : "Corrigir seleção";
+  }
+
+  function clearMobileSelection() {
+    selectedStrokeIds.clear();
+    const marquee = $("#selectionMarquee");
+    if (marquee) marquee.hidden = true;
+    renderStrokes();
+    updateMobileSelectionControls();
+  }
+
+  async function correctSelectedStrokes() {
+    const ids = [...selectedStrokeIds];
+    if (!ids.length || aiRecognitionInProgress) return;
+    const succeeded = await applyAutoCorrection(ids, { manual: true, recordHistory: true });
+    if (succeeded) {
+      clearMobileSelection();
+      setTool("pen");
+    }
   }
 
   function toggleAutoCorrection() {
@@ -340,14 +377,15 @@
     };
   }
 
-  async function applyAutoCorrection(strokeIds) {
-    if (!autoCorrectionEnabled || !strokeIds.length) return;
-    if (aiRecognitionInProgress) { showToast("A IA ainda está analisando a expressão anterior."); return; }
+  async function applyAutoCorrection(strokeIds, options = {}) {
+    const manual = Boolean(options.manual);
+    if ((!autoCorrectionEnabled && !manual) || !strokeIds.length) return false;
+    if (aiRecognitionInProgress) { showToast("A IA ainda está analisando a expressão anterior."); return false; }
     const ids = new Set(strokeIds);
     const original = state.strokes.filter(stroke => ids.has(stroke.id));
-    if (original.length !== ids.size || original.some(stroke => !Array.isArray(stroke.points))) return;
+    if (original.length !== ids.size || original.some(stroke => !Array.isArray(stroke.points))) return false;
     const bounds = expressionBounds(original);
-    if (!bounds || (bounds.width < 7 && bounds.height < 7)) return;
+    if (!bounds || (bounds.width < 7 && bounds.height < 7)) return false;
     aiRecognitionInProgress = true;
     try {
       showToast("Preparando a expressão para a IA…");
@@ -356,18 +394,23 @@
       showToast("A IA está reconhecendo a expressão…");
       const result = await window.StudyBoardAI.recognize(image);
       if (!result || typeof result.latex !== "string" || !result.latex.trim() || result.stop_reason !== "eos") throw new Error("Não consegui reconhecer a expressão completa. A escrita original foi preservada.");
-      if (!original.every(stroke => state.strokes.some(item => item.id === stroke.id)) || !autoCorrectionEnabled) return;
+      if (!original.every(stroke => state.strokes.some(item => item.id === stroke.id)) || (!autoCorrectionEnabled && !manual)) return false;
       const vector = await createMathVector(result.latex, bounds, original[0]?.color);
+      if (options.recordHistory) pushHistory();
       const firstIndex = Math.min(...state.strokes.map((stroke, index) => ids.has(stroke.id) ? index : Infinity));
       state.strokes = state.strokes.filter(stroke => !ids.has(stroke.id));
       state.strokes.splice(Math.min(firstIndex, state.strokes.length), 0, vector);
+      ids.forEach(id => selectedStrokeIds.delete(id));
       renderStrokes();
+      updateMobileSelectionControls();
       updateEmptyHint();
       saveWorkspace();
       showToast("Expressão reconhecida pela IA. Ctrl+Z restaura a escrita original.");
+      return true;
     } catch (error) {
       console.warn("[StudyBoard AI]", error);
       showToast(error?.message || "Falha no reconhecimento. A escrita original foi preservada.");
+      return false;
     } finally {
       aiRecognitionInProgress = false;
     }
@@ -768,11 +811,66 @@
   function setTool(tool) {
     currentTool = tool;
     document.querySelectorAll("[data-tool]").forEach(button => button.classList.toggle("active", button.dataset.tool === tool));
+    document.querySelectorAll("[data-mobile-tool]").forEach(button => button.classList.toggle("active", button.dataset.mobileTool === tool));
     viewport.style.cursor = tool === "pen" ? "crosshair" : tool === "eraser" ? "cell" : tool === "hand" ? "grab" : "default";
     if (tool === "text" || tool === "formula" || tool === "question" || tool === "video") {
       addByType(tool);
-      setTool("select");
+      setTool(mobileDrawMode ? "pen" : "select");
     }
+  }
+
+  function mobileStrokeBounds(stroke) {
+    if (stroke.bounds) return stroke.bounds;
+    const points = stroke.points || [];
+    if (!points.length) return null;
+    const xs = points.map(point => point.x);
+    const ys = points.map(point => point.y);
+    const pad = Math.max(2, Number(stroke.width) || 3);
+    return {
+      minX: Math.min(...xs) - pad,
+      minY: Math.min(...ys) - pad,
+      maxX: Math.max(...xs) + pad,
+      maxY: Math.max(...ys) + pad
+    };
+  }
+
+  function updateSelectionMarquee(pointer) {
+    const marquee = $("#selectionMarquee");
+    const rect = viewport.getBoundingClientRect();
+    const left = Math.min(pointer.startClientX, pointer.clientX) - rect.left;
+    const top = Math.min(pointer.startClientY, pointer.clientY) - rect.top;
+    const width = Math.abs(pointer.clientX - pointer.startClientX);
+    const height = Math.abs(pointer.clientY - pointer.startClientY);
+    marquee.hidden = false;
+    marquee.style.left = left + "px";
+    marquee.style.top = top + "px";
+    marquee.style.width = width + "px";
+    marquee.style.height = height + "px";
+  }
+
+  function finishMobileStrokeSelection(pointer) {
+    const a = screenToWorld(pointer.startClientX, pointer.startClientY);
+    const b = screenToWorld(pointer.clientX, pointer.clientY);
+    const bounds = {
+      minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y),
+      maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y)
+    };
+    selectedStrokeIds.clear();
+    if (Math.abs(bounds.maxX - bounds.minX) >= 8 && Math.abs(bounds.maxY - bounds.minY) >= 8) {
+      for (const stroke of state.strokes) {
+        const item = mobileStrokeBounds(stroke);
+        if (!item) continue;
+        const intersects = item.maxX >= bounds.minX && item.minX <= bounds.maxX &&
+          item.maxY >= bounds.minY && item.minY <= bounds.maxY;
+        if (intersects) selectedStrokeIds.add(stroke.id);
+      }
+    }
+    $("#selectionMarquee").hidden = true;
+    renderStrokes();
+    updateMobileSelectionControls();
+    showToast(selectedStrokeIds.size
+      ? `${selectedStrokeIds.size} traço(s) selecionado(s). Toque em Corrigir.`
+      : "Nenhum traço dentro da seleção.");
   }
 
   function zoomAt(clientX, clientY, factor) {
@@ -829,13 +927,12 @@
   }
 
   function beginMobileTouchDraw(event) {
-    if (activePointer) finalizeActivePointer();
     if (!autoCorrectionEnabled || !pendingCorrectionIds.length) pushHistory();
     const point = screenToWorld(event.clientX, event.clientY);
     const stroke = {
       id: makeId(),
-      color: $("#penColor").value,
-      width: Math.max(4, Number($("#penSize").value) || 3),
+      color: $("#mobilePenColor").value || $("#penColor").value,
+      width: Math.max(2, Number($("#mobilePenSize").value) || 4),
       points: [point]
     };
     state.strokes.push(stroke);
@@ -844,19 +941,51 @@
     renderStrokes();
   }
 
+  function beginMobileStrokeSelection(event) {
+    activePointer = {
+      kind: "strokeSelect",
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      clientX: event.clientX,
+      clientY: event.clientY
+    };
+    updateSelectionMarquee(activePointer);
+  }
+
   function startMobileTouch(event) {
+    if (event.target.closest("button, a, iframe, input, select, textarea, .mobile-draw-toolbar, .resize-handle")) return;
     event.preventDefault();
     touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     try { viewport.setPointerCapture(event.pointerId); } catch (_) {}
 
-    if (touchPointers.size === 1) {
-      beginMobileTouchDraw(event);
-    } else {
-      if (activePointer?.kind !== "touchGesture") {
-        if (activePointer) finalizeActivePointer();
-        activePointer = { kind: "touchGesture" };
+    if (touchPointers.size >= 2) {
+      if (activePointer?.kind === "strokeSelect") {
+        $("#selectionMarquee").hidden = true;
+        activePointer = null;
+      } else if (activePointer) {
+        finalizeActivePointer({ scheduleAI: false });
       }
+      activePointer = { kind: "touchGesture" };
       resetMobileGestureBaseline();
+      return;
+    }
+
+    if (currentTool === "pen") {
+      beginMobileTouchDraw(event);
+    } else if (currentTool === "eraser") {
+      activePointer = { kind: "erase", pointerId: event.pointerId, erasedSomething: false };
+      deleteStrokeAt(screenToWorld(event.clientX, event.clientY));
+    } else if (currentTool === "aiSelect") {
+      beginMobileStrokeSelection(event);
+    } else if (currentTool === "hand") {
+      activePointer = {
+        kind: "pan", pointerId: event.pointerId,
+        clientX: event.clientX, clientY: event.clientY,
+        originX: state.view.x, originY: state.view.y
+      };
+    } else {
+      beginMobileTouchDraw(event);
     }
   }
 
@@ -864,32 +993,45 @@
     if (!touchPointers.has(event.pointerId)) return;
     touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
-    if (touchPointers.size >= 2) {
-      if (activePointer?.kind !== "touchGesture") {
-        if (activePointer) finalizeActivePointer();
-        activePointer = { kind: "touchGesture" };
-        resetMobileGestureBaseline();
-      }
+    if (touchPointers.size >= 2 || activePointer?.kind === "touchGesture") {
       updateMobileGesture();
       event.preventDefault();
       return;
     }
 
-    if (activePointer?.kind === "draw" && activePointer.pointerId === event.pointerId) {
-      const stroke = state.strokes.find(item => item.id === activePointer.strokeId);
-      if (stroke) {
-        stroke.points.push(screenToWorld(event.clientX, event.clientY));
-        renderStrokes();
+    if (activePointer?.pointerId === event.pointerId) {
+      const point = screenToWorld(event.clientX, event.clientY);
+      if (activePointer.kind === "draw") {
+        const stroke = state.strokes.find(item => item.id === activePointer.strokeId);
+        if (stroke) {
+          stroke.points.push(point);
+          renderStrokes();
+        }
+      } else if (activePointer.kind === "erase") {
+        deleteStrokeAt(point);
+      } else if (activePointer.kind === "strokeSelect") {
+        activePointer.clientX = event.clientX;
+        activePointer.clientY = event.clientY;
+        updateSelectionMarquee(activePointer);
+      } else if (activePointer.kind === "pan") {
+        state.view.x = activePointer.originX + event.clientX - activePointer.clientX;
+        state.view.y = activePointer.originY + event.clientY - activePointer.clientY;
+        renderView();
       }
     }
     event.preventDefault();
   }
 
-  function finalizeActivePointer() {
+  function finalizeActivePointer(options = {}) {
     if (!activePointer) return;
     const finished = activePointer;
     const finishedStrokeId = finished.kind === "draw" ? finished.strokeId : null;
     const changed = ["draw", "erase", "pan", "moveCard", "resizeCard"].includes(finished.kind);
+    if (finished.kind === "strokeSelect") {
+      finishMobileStrokeSelection(finished);
+      activePointer = null;
+      return;
+    }
     activePointer = null;
     document.body.classList.remove("is-drawing", "is-panning");
     if (changed) {
@@ -899,7 +1041,7 @@
       if (finished.kind === "draw" || finished.kind === "erase") renderStrokes();
       updateEmptyHint();
       saveWorkspace();
-      if (finishedStrokeId) scheduleAutoCorrection(finishedStrokeId);
+      if (finishedStrokeId && options.scheduleAI !== false) scheduleAutoCorrection(finishedStrokeId);
     }
   }
 
@@ -1041,6 +1183,8 @@
     if (mobileDrawMode && (event?.pointerType === "touch" || touchPointers.has(event?.pointerId))) {
       const wasGesture = activePointer?.kind === "touchGesture";
       const wasDraw = activePointer?.kind === "draw" && activePointer.pointerId === event.pointerId;
+      const wasErase = activePointer?.kind === "erase" && activePointer.pointerId === event.pointerId;
+      const wasSelection = activePointer?.kind === "strokeSelect" && activePointer.pointerId === event.pointerId;
       touchPointers.delete(event.pointerId);
 
       if (wasGesture) {
@@ -1057,7 +1201,7 @@
         }
         return;
       }
-      if (wasDraw) finalizeActivePointer();
+      if (wasDraw || wasErase || wasSelection) finalizeActivePointer({ scheduleAI: true });
       return;
     }
 
@@ -1130,6 +1274,24 @@
   updateFocusModeButtons();
   $("#autoCorrectBtn").addEventListener("click", toggleAutoCorrection);
   updateAutoCorrectionButton();
+  document.querySelectorAll("[data-mobile-tool]").forEach(button => {
+    button.addEventListener("pointerdown", event => event.stopPropagation());
+    button.addEventListener("click", () => {
+      const tool = button.dataset.mobileTool;
+      setTool(currentTool === tool && tool !== "pen" ? "pen" : tool);
+    });
+  });
+  $("#mobilePenColor").addEventListener("input", event => { $("#penColor").value = event.target.value; });
+  $("#mobilePenSize").addEventListener("input", event => { $("#penSize").value = event.target.value; });
+  $("#mobileUndoBtn").addEventListener("pointerdown", event => event.stopPropagation());
+  $("#mobileRedoBtn").addEventListener("pointerdown", event => event.stopPropagation());
+  $("#mobileAutoCorrectBtn").addEventListener("pointerdown", event => event.stopPropagation());
+  $("#mobileAiCorrectBtn").addEventListener("pointerdown", event => event.stopPropagation());
+  $("#mobileUndoBtn").addEventListener("click", undo);
+  $("#mobileRedoBtn").addEventListener("click", redo);
+  $("#mobileAutoCorrectBtn").addEventListener("click", toggleAutoCorrection);
+  $("#mobileAiCorrectBtn").addEventListener("click", correctSelectedStrokes);
+  updateMobileSelectionControls();
   $("#undoBtn").addEventListener("click", undo);
   $("#redoBtn").addEventListener("click", redo);
   $("#zoomInBtn").addEventListener("click", () => {
