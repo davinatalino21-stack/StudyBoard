@@ -33,3 +33,6 @@ Ferramentas: \`board_get_state\`, \`board_add_text\`, \`board_add_formula\`, \`b
 ## Persistência
 
 O estado do servidor fica em memória e pode ser reiniciado quando o Space dormir ou reiniciar. O navegador continua sendo a cópia durável local; exporte backups do quadro regularmente.
+
+
+Deploy automático: alterações nesta pasta são publicadas no Hugging Face pelo GitHub Actions.
