@@ -48,6 +48,8 @@
       let response = await request("/api/board");
       if (response.status === 401) {
         token = "";
+        sessionStorage.removeItem(TOKEN_KEY);
+        prompted = false;
         if (!await ensureToken()) return;
         response = await request("/api/board");
       }
@@ -56,7 +58,13 @@
         return;
       }
       if (!response.ok) {
-        statusText(response.status === 401 ? "Token inválido" : "Servidor indisponível");
+        if (response.status === 401) {
+          token = "";
+          sessionStorage.removeItem(TOKEN_KEY);
+          statusText("Token inválido");
+        } else {
+          statusText("Servidor indisponível");
+        }
         return;
       }
 
