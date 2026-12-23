@@ -83,6 +83,10 @@
     $("#redoBtn").disabled = history.redo.length === 0;
     $("#undoBtn").style.opacity = history.undo.length ? "1" : ".45";
     $("#redoBtn").style.opacity = history.redo.length ? "1" : ".45";
+    const mobileUndo = $("#mobileUndoBtn");
+    const mobileRedo = $("#mobileRedoBtn");
+    if (mobileUndo) mobileUndo.disabled = history.undo.length === 0;
+    if (mobileRedo) mobileRedo.disabled = history.redo.length === 0;
   }
 
   function showToast(message) {
@@ -387,6 +391,7 @@
     const bounds = expressionBounds(original);
     if (!bounds || (bounds.width < 7 && bounds.height < 7)) return false;
     aiRecognitionInProgress = true;
+    updateMobileSelectionControls();
     try {
       showToast("Preparando a expressão para a IA…");
       const image = await rasterizeExpression(original, bounds);
@@ -413,6 +418,7 @@
       return false;
     } finally {
       aiRecognitionInProgress = false;
+      updateMobileSelectionControls();
     }
   }
 
@@ -858,6 +864,7 @@
     selectedStrokeIds.clear();
     if (Math.abs(bounds.maxX - bounds.minX) >= 8 && Math.abs(bounds.maxY - bounds.minY) >= 8) {
       for (const stroke of state.strokes) {
+        if (!Array.isArray(stroke.points)) continue;
         const item = mobileStrokeBounds(stroke);
         if (!item) continue;
         const intersects = item.maxX >= bounds.minX && item.minX <= bounds.maxX &&
@@ -963,6 +970,15 @@
       if (activePointer?.kind === "strokeSelect") {
         $("#selectionMarquee").hidden = true;
         activePointer = null;
+      } else if (activePointer?.kind === "draw") {
+        const inProgress = state.strokes.find(stroke => stroke.id === activePointer.strokeId);
+        if (inProgress && inProgress.points.length <= 1) {
+          state.strokes = state.strokes.filter(stroke => stroke.id !== inProgress.id);
+          renderStrokes();
+          activePointer = null;
+        } else {
+          finalizeActivePointer({ scheduleAI: false });
+        }
       } else if (activePointer) {
         finalizeActivePointer({ scheduleAI: false });
       }
@@ -1274,6 +1290,7 @@
   updateFocusModeButtons();
   $("#autoCorrectBtn").addEventListener("click", toggleAutoCorrection);
   updateAutoCorrectionButton();
+  $("#mobileDrawToolbar").addEventListener("pointerdown", event => event.stopPropagation());
   document.querySelectorAll("[data-mobile-tool]").forEach(button => {
     button.addEventListener("pointerdown", event => event.stopPropagation());
     button.addEventListener("click", () => {
