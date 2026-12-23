@@ -150,6 +150,7 @@
     const broadcast = options.broadcast !== false && !applyingRemote;
     $("#saveStatus").textContent = "Salvando…";
     saveTimer = setTimeout(() => {
+      saveTimer = 0;
       try {
         const payload = {
           app: "StudyBoard",
@@ -2009,7 +2010,7 @@
       }
     },
     setTool,
-    isInteracting: () => Boolean(activePointer || pendingAIReplacement),
+    isInteracting: () => Boolean(activePointer || pendingAIReplacement || aiRecognitionInProgress || saveTimer),
     version: "0.2.0"
   });
 
