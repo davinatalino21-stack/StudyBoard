@@ -339,8 +339,8 @@ async def homepage(_: Request) -> Response:
 
 
 async def asset(request: Request) -> Response:
+    name = request.url.path.lstrip("/")
     allowed = {"styles.css", "app.js", "sync.js"}
-    name = request.path_params["name"]
     if name not in allowed:
         return Response("Not found", status_code=404)
     path = ROOT / name
@@ -402,7 +402,9 @@ routes = [
     Route("/api/board", get_board, methods=["GET"]),
     Route("/api/board", put_board, methods=["PUT"]),
     Route("/", homepage, methods=["GET"]),
-    Route("/{name:str}", asset, methods=["GET"]),
+    Route("/styles.css", asset, methods=["GET"]),
+    Route("/app.js", asset, methods=["GET"]),
+    Route("/sync.js", asset, methods=["GET"]),
     Mount("/", app=mcp_asgi, name="mcp"),
 ]
 
