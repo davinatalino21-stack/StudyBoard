@@ -102,7 +102,7 @@ app = Server()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["https://davinatalino21-stack.github.io", "http://localhost:8000", "http://127.0.0.1:8000"],
-    allow_methods=["GET", "PUT", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -217,4 +217,11 @@ def board_clear(confirm: bool, access_token: str):
     return "Quadro limpo."
 
 if __name__ == "__main__":
-    app.launch(server_name="0.0.0.0", server_port=7860, mcp_server=True, show_error=True)
+    # Disable Gradio 6 SSR/Node proxy in Spaces. The Python server must bind directly to port 7860.
+    app.launch(
+        server_name="0.0.0.0",
+        server_port=7860,
+        mcp_server=True,
+        ssr_mode=False,
+        show_error=True,
+    )
