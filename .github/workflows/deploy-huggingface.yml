@@ -25,11 +25,20 @@ jobs:
       - name: Upload backend to Hugging Face Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          STUDYBOARD_ACCESS_TOKEN: ${{ secrets.STUDYBOARD_ACCESS_TOKEN }}
         run: |
           python - <<'PY'
           import os
           from huggingface_hub import HfApi
           api = HfApi(token=os.environ["HF_TOKEN"])
+          access_token = os.environ.get("STUDYBOARD_ACCESS_TOKEN", "").strip()
+          if not access_token:
+              raise RuntimeError("Configure o secret STUDYBOARD_ACCESS_TOKEN em GitHub Actions.")
+          api.add_space_secret(
+              repo_id="daviDumbProxMax/studyboard-backend",
+              key="STUDYBOARD_ACCESS_TOKEN",
+              value=access_token,
+          )
           api.add_space_variable(
               repo_id="daviDumbProxMax/studyboard-backend",
               key="GRADIO_SSR_MODE",
