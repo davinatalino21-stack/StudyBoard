@@ -945,6 +945,110 @@
     saveWorkspace();
   }
 
+  function selectedElementIds() {
+    const ids = state.selectedIds.length ? state.selectedIds : (state.selectedId ? [state.selectedId] : []);
+    return [...new Set(ids)].filter(id => state.elements.some(item => item.id === id));
+  }
+
+  function updateSelectionToolbar() {
+    const toolbar = $("#selectionToolbar");
+    if (!toolbar) return;
+    const ids = selectedElementIds();
+    toolbar.hidden = ids.length === 0;
+    $("#selectionCount").textContent = `${ids.length} selecionado${ids.length === 1 ? "" : "s"}`;
+    const members = state.elements.filter(item => ids.includes(item.id));
+    const grouped = members.length > 1 && members[0].groupId && members.every(item => item.groupId === members[0].groupId);
+    $("#groupSelectionBtn").textContent = grouped ? "Desagrupar" : "Agrupar";
+  }
+
+  function duplicateSelection() {
+    const ids = selectedElementIds();
+    if (!ids.length) return;
+    pushHistory();
+    const originals = state.elements.filter(item => ids.includes(item.id));
+    const groupMap = new Map();
+    const copies = originals.map(item => {
+      const copy = { ...clone(item), id: makeId(), x: item.x + 26, y: item.y + 26 };
+      if (item.groupId) {
+        if (!groupMap.has(item.groupId)) groupMap.set(item.groupId, makeId());
+        copy.groupId = groupMap.get(item.groupId);
+      }
+      return copy;
+    });
+    state.elements.push(...copies);
+    state.selectedIds = copies.map(item => item.id);
+    state.selectedId = copies[0].id;
+    renderAll();
+    saveWorkspace();
+  }
+
+  function toggleSelectionGroup() {
+    const ids = selectedElementIds();
+    if (ids.length < 2) return;
+    pushHistory();
+    const members = state.elements.filter(item => ids.includes(item.id));
+    const grouped = members[0].groupId && members.every(item => item.groupId === members[0].groupId);
+    if (grouped) members.forEach(item => delete item.groupId);
+    else {
+      const groupId = makeId();
+      members.forEach(item => item.groupId = groupId);
+    }
+    renderAll();
+    saveWorkspace();
+    showToast(grouped ? "Grupo desfeito." : "Cartões agrupados.");
+  }
+
+  function rotateSelection() {
+    const ids = selectedElementIds();
+    if (!ids.length) return;
+    pushHistory();
+    state.elements.filter(item => ids.includes(item.id)).forEach(item => item.rotation = ((Number(item.rotation) || 0) + 90) % 360);
+    renderElements();
+    saveWorkspace();
+  }
+
+  function copySelection() {
+    const ids = selectedElementIds();
+    clipboardElements = clone(state.elements.filter(item => ids.includes(item.id)));
+    if (clipboardElements.length) showToast(`${clipboardElements.length} cartão(s) copiado(s).`);
+  }
+
+  function pasteSelection() {
+    if (!clipboardElements.length) return;
+    pushHistory();
+    const groupMap = new Map();
+    const copies = clipboardElements.map(item => {
+      const copy = { ...clone(item), id: makeId(), x: item.x + 28, y: item.y + 28 };
+      if (item.groupId) {
+        if (!groupMap.has(item.groupId)) groupMap.set(item.groupId, makeId());
+        copy.groupId = groupMap.get(item.groupId);
+      }
+      return copy;
+    });
+    state.elements.push(...copies);
+    state.selectedIds = copies.map(item => item.id);
+    state.selectedId = copies[0].id;
+    renderAll();
+    saveWorkspace();
+  }
+
+  function finishCardSelection(pointer) {
+    const a = screenToWorld(pointer.startClientX, pointer.startClientY);
+    const b = screenToWorld(pointer.clientX, pointer.clientY);
+    const box = { left: Math.min(a.x,b.x), top: Math.min(a.y,b.y), right: Math.max(a.x,b.x), bottom: Math.max(a.y,b.y) };
+    const hits = state.elements.filter(item => {
+      const card = world.querySelector(`[data-id="${item.id}"]`);
+      const width = Number(item.width) || card?.offsetWidth || 240;
+      const height = Number(item.height) || card?.offsetHeight || 140;
+      return item.x <= box.right && item.x + width >= box.left && item.y <= box.bottom && item.y + height >= box.top;
+    }).map(item => item.id);
+    state.selectedIds = pointer.additive ? [...new Set([...state.selectedIds, ...hits])] : hits;
+    state.selectedId = state.selectedIds[0] || null;
+    $("#selectionMarquee").hidden = true;
+    renderElements();
+    updateSelectionToolbar();
+  }
+
   function deleteStrokeAt(point) {
     const threshold = 16 / state.view.scale;
     let nearest = -1;
@@ -1219,10 +1323,15 @@
     if (!activePointer) return;
     const finished = activePointer;
     const finishedStrokeId = finished.kind === "draw" ? finished.strokeId : null;
-    const changed = ["draw", "erase", "pan", "moveCard", "resizeCard"].includes(finished.kind);
+    const changed = ["draw", "erase", "pan", "moveCard", "moveGroup", "resizeCard"].includes(finished.kind);
     if (finished.kind === "strokeSelect") {
       finishStrokeSelection(finished);
       activePointer = null;
+      return;
+    }
+    if (finished.kind === "cardSelect") {
+      activePointer = null;
+      finishCardSelection(finished);
       return;
     }
     activePointer = null;
@@ -1251,6 +1360,8 @@
 
     if (resizeHandle && card && currentTool === "select") {
       const id = card.dataset.id;
+      state.selectedId = id;
+      state.selectedIds = [id];
       const item = state.elements.find(element => element.id === id);
       if (!item) return;
       pushHistory();
@@ -1316,10 +1427,31 @@
 
     if (card && !action && currentTool === "select") {
       const id = card.dataset.id;
-      pushHistory();
-      state.selectedId = id;
+      if (event.shiftKey || event.ctrlKey || event.metaKey) {
+        state.selectedIds = state.selectedIds.includes(id)
+          ? state.selectedIds.filter(itemId => itemId !== id)
+          : [...state.selectedIds, id];
+        state.selectedId = state.selectedIds[0] || null;
+        renderElements();
+        updateSelectionToolbar();
+        return;
+      }
       const item = state.elements.find(element => element.id === id);
-      activePointer = { kind: "moveCard", pointerId: event.pointerId, id, clientX: event.clientX, clientY: event.clientY, originX: item.x, originY: item.y };
+      let ids = state.selectedIds.includes(id) ? [...state.selectedIds] : [id];
+      if (item?.groupId) ids = [...new Set([...ids, ...state.elements.filter(other => other.groupId === item.groupId).map(other => other.id)])];
+      state.selectedIds = ids;
+      state.selectedId = id;
+      pushHistory();
+      const selectedItems = state.elements.filter(element => ids.includes(element.id));
+      if (selectedItems.length > 1) {
+        activePointer = {
+          kind: "moveGroup", pointerId: event.pointerId,
+          clientX: event.clientX, clientY: event.clientY,
+          items: selectedItems.map(element => ({ id: element.id, x: element.x, y: element.y }))
+        };
+      } else {
+        activePointer = { kind: "moveCard", pointerId: event.pointerId, id, clientX: event.clientX, clientY: event.clientY, originX: item.x, originY: item.y };
+      }
       renderElements();
       viewport.setPointerCapture?.(event.pointerId);
       event.preventDefault();
@@ -1327,8 +1459,15 @@
     }
 
     if (!card && currentTool === "select") {
-      state.selectedId = null;
-      renderElements();
+      activePointer = {
+        kind: "cardSelect", pointerId: event.pointerId,
+        startClientX: event.clientX, startClientY: event.clientY,
+        clientX: event.clientX, clientY: event.clientY,
+        additive: event.shiftKey || event.ctrlKey || event.metaKey
+      };
+      updateSelectionMarquee(activePointer);
+      viewport.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
     }
   }
 
@@ -1353,7 +1492,7 @@
       }
     } else if (activePointer.kind === "erase") {
       deleteStrokeAt(point);
-    } else if (activePointer.kind === "strokeSelect") {
+    } else if (activePointer.kind === "strokeSelect" || activePointer.kind === "cardSelect") {
       activePointer.clientX = event.clientX;
       activePointer.clientY = event.clientY;
       updateSelectionMarquee(activePointer);
@@ -1367,6 +1506,17 @@
         element.x = activePointer.originX + (event.clientX - activePointer.clientX) / state.view.scale;
         element.y = activePointer.originY + (event.clientY - activePointer.clientY) / state.view.scale;
         const card = world.querySelector(`[data-id="${activePointer.id}"]`);
+        if (card) { card.style.left = element.x + "px"; card.style.top = element.y + "px"; }
+      }
+    } else if (activePointer.kind === "moveGroup") {
+      const dx = (event.clientX - activePointer.clientX) / state.view.scale;
+      const dy = (event.clientY - activePointer.clientY) / state.view.scale;
+      for (const origin of activePointer.items) {
+        const element = state.elements.find(item => item.id === origin.id);
+        if (!element) continue;
+        element.x = origin.x + dx;
+        element.y = origin.y + dy;
+        const card = world.querySelector(`[data-id="${origin.id}"]`);
         if (card) { card.style.left = element.x + "px"; card.style.top = element.y + "px"; }
       }
     } else if (activePointer.kind === "resizeCard") {
@@ -1397,6 +1547,7 @@
       const wasDraw = activePointer?.kind === "draw" && activePointer.pointerId === event.pointerId;
       const wasErase = activePointer?.kind === "erase" && activePointer.pointerId === event.pointerId;
       const wasSelection = activePointer?.kind === "strokeSelect" && activePointer.pointerId === event.pointerId;
+      const wasCardSelection = activePointer?.kind === "cardSelect" && activePointer.pointerId === event.pointerId;
       touchPointers.delete(event.pointerId);
 
       if (wasGesture) {
@@ -1413,7 +1564,7 @@
         }
         return;
       }
-      if (wasDraw || wasErase || wasSelection) finalizeActivePointer({ scheduleAI: true });
+      if (wasDraw || wasErase || wasSelection || wasCardSelection) finalizeActivePointer({ scheduleAI: true });
       return;
     }
 
@@ -1668,6 +1819,32 @@
     zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, 1 / 1.15);
   });
   $("#printBtn").addEventListener("click", () => window.print());
+  $("#pagesBtn").addEventListener("click", openPagesDialog);
+  $("#closePagesDialog").addEventListener("click", () => $("#pagesDialog").close());
+  $("#newPageBtn").addEventListener("click", createPage);
+  $("#duplicatePageBtn").addEventListener("click", duplicateCurrentPage);
+  $("#renamePageBtn").addEventListener("click", renameCurrentPage);
+  $("#deletePageBtn").addEventListener("click", deleteCurrentPage);
+  $("#mathTemplateBtn").addEventListener("click", () => createTemplatePage("math"));
+  $("#summaryTemplateBtn").addEventListener("click", () => createTemplatePage("summary"));
+  $("#duplicateSelectionBtn").addEventListener("click", duplicateSelection);
+  $("#groupSelectionBtn").addEventListener("click", toggleSelectionGroup);
+  $("#rotateSelectionBtn").addEventListener("click", rotateSelection);
+  $("#importDocumentBtn").addEventListener("click", () => $("#importDocumentInput").click());
+  $("#importDocumentInput").addEventListener("change", event => {
+    importDocument(event.target.files?.[0]);
+    event.target.value = "";
+  });
+  $("#openExerciseBtn").addEventListener("click", openExerciseMode);
+  $("#closeExerciseBtn").addEventListener("click", () => $("#exerciseDialog").close());
+  $("#checkExerciseStepBtn").addEventListener("click", checkExerciseStep);
+  $("#addExerciseStepBtn").addEventListener("click", addExerciseStepsToBoard);
+  $("#closeAiPreviewBtn").addEventListener("click", rejectAIReplacement);
+  $("#rejectAiPreviewBtn").addEventListener("click", rejectAIReplacement);
+  $("#acceptAiPreviewBtn").addEventListener("click", acceptAIReplacement);
+  $("#aiPreviewLatex").addEventListener("input", renderAIPreview);
+  $("#selectionToolbar").addEventListener("pointerdown", event => event.stopPropagation());
+  $("#selectionToolbar").addEventListener("click", event => event.stopPropagation());
   $("#exportBtn").addEventListener("click", exportWorkspace);
   $("#importInput").addEventListener("change", event => {
     importWorkspace(event.target.files?.[0]);
@@ -1694,6 +1871,20 @@
     if (typing) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); event.shiftKey ? redo() : undo(); return; }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") { event.preventDefault(); redo(); return; }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") { event.preventDefault(); copySelection(); return; }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") { event.preventDefault(); pasteSelection(); return; }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "g") { event.preventDefault(); toggleSelectionGroup(); return; }
+    if (event.key === "Delete" || event.key === "Backspace") {
+      const ids = selectedElementIds();
+      if (ids.length) {
+        pushHistory();
+        state.elements = state.elements.filter(item => !ids.includes(item.id));
+        state.selectedIds = [];
+        state.selectedId = null;
+        renderAll(); saveWorkspace();
+      }
+      return;
+    }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
     const shortcuts = { v: "select", h: "hand", p: "pen", e: "eraser", t: "text", f: "formula" };
