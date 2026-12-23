@@ -174,7 +174,9 @@
           vector.setAttribute("color", stroke.color || "#202538");
           vector.dataset.strokeId = stroke.id;
           svg.appendChild(vector);
-        } catch (error) { console.warn("[StudyBoard] Falha ao renderizar fórmula vetorial.", error); }
+        } catch (error) {
+          console.warn("[StudyBoard] Falha ao renderizar fórmula vetorial.", error);
+        }
         continue;
       }
       if (!Array.isArray(stroke.points) || !stroke.points.length) continue;
@@ -391,11 +393,266 @@
     }, 2600);
   }
 
-  function pointSegmentDistance(point, start, end) {
-    const dx = end.x - start.x, dy = end.y - start.y;
-    if (dx === 0 && dy === 0) return Math.hypot(point.x - start.x, point.y - start.y);
-    const t = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / (dx * dx + dy * dy)));
-    return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy));
+  function createCardElement(element) {
+    const card = document.createElement("article");
+    card.className = `board-card ${element.type}-card${state.selectedId === element.id ? " selected" : ""}`;
+    card.dataset.id = element.id;
+    card.style.left = element.x + "px";
+    card.style.top = element.y + "px";
+    if (Number.isFinite(Number(element.width)) && Number(element.width) > 0) card.style.width = element.width + "px";
+    if (element.type !== "video" && Number.isFinite(Number(element.height)) && Number(element.height) > 0) card.style.height = element.height + "px";
+
+    const header = document.createElement("div");
+    header.className = "card-header";
+    const kind = document.createElement("span");
+    kind.className = "card-kind";
+    kind.textContent = ({ text: "Anotação", formula: "Fórmula", question: "Questão", video: "Vídeo" })[element.type] || "Bloco";
+    header.appendChild(kind);
+
+    const actions = document.createElement("div");
+    actions.className = "card-actions";
+    const addAction = (label, title, handler) => {
+      const button = document.createElement("button");
+      button.className = "card-action";
+      button.type = "button";
+      button.textContent = label;
+      button.title = title;
+      button.setAttribute("aria-label", title);
+      button.addEventListener("pointerdown", event => event.stopPropagation());
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        handler();
+      });
+      actions.appendChild(button);
+    };
+    addAction("✎", "Editar bloco", () => editElement(element.id));
+    if (element.type === "formula") {
+      addAction("↓", "Baixar fórmula .tex", () => downloadText("formula.tex", element.content || "", "application/x-tex"));
+    }
+    addAction("×", "Excluir bloco", () => deleteElement(element.id));
+    header.appendChild(actions);
+    card.appendChild(header);
+
+    if (element.type === "text") {
+      const content = document.createElement("div");
+      content.className = "card-content";
+      content.textContent = element.content || "Anotação vazia";
+      card.appendChild(content);
+    } else if (element.type === "formula") {
+      const content = document.createElement("div");
+      content.className = "card-content";
+      const label = document.createElement("div");
+      label.className = "formula-label";
+      label.textContent = element.label || "Expressão matemática";
+      const math = document.createElement("div");
+      math.className = "math-content";
+      math.textContent = `\\[${element.content || ""}\\]`;
+      content.append(label, math);
+      card.appendChild(content);
+    } else if (element.type === "question") {
+      const body = document.createElement("div");
+      body.className = "question-body";
+      const title = document.createElement("div");
+      title.className = "question-title";
+      title.textContent = element.title || "Pratique";
+      const prompt = document.createElement("div");
+      prompt.className = "question-prompt";
+      prompt.textContent = element.content || "";
+      const answer = document.createElement("div");
+      answer.className = "answer-area";
+      answer.textContent = element.answer || "Nenhuma resposta foi adicionada.";
+      const reveal = document.createElement("button");
+      reveal.className = "reveal-answer";
+      reveal.type = "button";
+      reveal.textContent = "Mostrar resposta";
+      reveal.addEventListener("pointerdown", event => event.stopPropagation());
+      reveal.addEventListener("click", event => {
+        event.stopPropagation();
+        answer.classList.toggle("visible");
+        reveal.textContent = answer.classList.contains("visible") ? "Ocultar resposta" : "Mostrar resposta";
+      });
+      body.append(title, prompt, answer, reveal);
+      card.appendChild(body);
+    } else if (element.type === "video") {
+      const frame = document.createElement("div");
+      frame.className = "video-frame";
+      const videoId = youtubeId(element.url || "");
+      if (videoId) {
+        const iframe = document.createElement("iframe");
+        iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}`;
+        iframe.title = element.title || "Vídeo do YouTube";
+        iframe.loading = "lazy";
+        iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+        iframe.allowFullscreen = true;
+        frame.appendChild(iframe);
+      } else {
+        const fallback = document.createElement("div");
+        fallback.className = "video-fallback";
+        fallback.textContent = "Este link não parece ser um vídeo válido do YouTube.";
+        frame.appendChild(fallback);
+      }
+      const link = document.createElement("a");
+      link.className = "video-link";
+      link.href = youtubeId(element.url || "") ? element.url : "#";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = element.url || "Link não informado";
+      card.append(frame, link);
+    }
+
+    const resizeHandle = document.createElement("button");
+    resizeHandle.className = "resize-handle";
+    resizeHandle.type = "button";
+    resizeHandle.title = element.type === "video" ? "Redimensionar mantendo 16:9" : "Redimensionar cartão";
+    resizeHandle.setAttribute("aria-label", "Redimensionar cartão");
+    resizeHandle.addEventListener("click", event => event.stopPropagation());
+    card.appendChild(resizeHandle);
+
+    card.addEventListener("dblclick", event => {
+      if (event.target.closest("button, a, iframe, .resize-handle")) return;
+      editElement(element.id);
+    });
+    return card;
+  }
+
+  function renderElements() {
+    world.replaceChildren();
+    for (const element of state.elements) {
+      const card = createCardElement(element);
+      world.appendChild(card);
+      if (element.type === "formula" && window.MathJax?.typesetPromise) {
+        window.MathJax.typesetPromise([card]).catch(() => {});
+      }
+    }
+  }
+
+  function renderAll() {
+    renderView();
+    renderStrokes();
+    renderElements();
+    $("#emptyHint").classList.toggle("hidden", state.elements.length > 0 || state.strokes.length > 0);
+    $("#elementCount").textContent = `${state.elements.length} elemento${state.elements.length === 1 ? "" : "s"}`;
+    updateHistoryButtons();
+  }
+
+  function addElement(type, content, extra = {}) {
+    const center = viewportCenter();
+    const element = {
+      id: makeId(),
+      type,
+      x: Math.round(center.x + (state.elements.length % 5) * 22 - 125),
+      y: Math.round(center.y + (state.elements.length % 5) * 18 - 65),
+      content: content || "",
+      ...extra
+    };
+    pushHistory();
+    state.elements.push(element);
+    state.selectedId = element.id;
+    renderAll();
+    saveWorkspace();
+    showToast(({ text: "Anotação adicionada", formula: "Fórmula adicionada", question: "Questão adicionada", video: "Vídeo adicionado" })[type] || "Bloco adicionado");
+    return element.id;
+  }
+
+  function addText(content) {
+    const value = content ?? window.prompt("O que você deseja escrever no quadro?");
+    if (value === null || !String(value).trim()) return null;
+    return addElement("text", String(value));
+  }
+
+  function addFormula(content, label) {
+    const value = content ?? window.prompt("Digite a fórmula em LaTeX:", "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}");
+    if (value === null || !String(value).trim()) return null;
+    return addElement("formula", String(value), { label: label || "Expressão matemática" });
+  }
+
+  function addQuestion(content, answer, title) {
+    const question = content ?? window.prompt("Digite o enunciado da questão:");
+    if (question === null || !String(question).trim()) return null;
+    let solution = answer;
+    if (solution === undefined) solution = window.prompt("Digite a resposta ou resolução (opcional):", "");
+    return addElement("question", String(question), { answer: solution || "", title: title || "Questão para praticar" });
+  }
+
+  function youtubeId(url) {
+    try {
+      const parsed = new URL(url);
+      const host = parsed.hostname.replace(/^www\./, "");
+      if (host === "youtu.be") return parsed.pathname.split("/").filter(Boolean)[0] || null;
+      if (host.endsWith("youtube.com")) {
+        if (parsed.searchParams.get("v")) return parsed.searchParams.get("v");
+        const match = parsed.pathname.match(/^\/(?:embed|shorts|live)\/([^/?]+)/);
+        return match ? match[1] : null;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function addVideo(url, title) {
+    const value = url ?? window.prompt("Cole o link do YouTube:");
+    if (value === null || !String(value).trim()) return null;
+    let safeUrl;
+    try {
+      const parsed = new URL(String(value).trim());
+      if (!["https:", "http:"].includes(parsed.protocol)) throw new Error("invalid");
+      safeUrl = parsed.href;
+    } catch (_) {
+      showToast("Insira um link válido.");
+      return null;
+    }
+    if (!youtubeId(safeUrl)) {
+      showToast("Não reconheci esse link como um vídeo do YouTube.");
+      return null;
+    }
+    return addElement("video", "", { url: safeUrl, title: title || "Vídeo de estudo" });
+  }
+
+  function addByType(type) {
+    if (type === "text") addText();
+    if (type === "formula") addFormula();
+    if (type === "question") addQuestion();
+    if (type === "video") addVideo();
+  }
+
+  function editElement(id) {
+    const element = state.elements.find(item => item.id === id);
+    if (!element) return;
+    let content = element.content || "";
+    let extra = {};
+    if (element.type === "text") {
+      content = window.prompt("Editar anotação:", content);
+    } else if (element.type === "formula") {
+      content = window.prompt("Editar fórmula em LaTeX:", content);
+      if (content !== null) extra.label = window.prompt("Nome da fórmula:", element.label || "Expressão matemática") || element.label;
+    } else if (element.type === "question") {
+      content = window.prompt("Editar enunciado:", content);
+      if (content !== null) {
+        extra.title = window.prompt("Título da questão:", element.title || "Questão para praticar") || element.title;
+        extra.answer = window.prompt("Editar resposta:", element.answer || "") ?? element.answer;
+      }
+    } else if (element.type === "video") {
+      const url = window.prompt("Editar link do YouTube:", element.url || "");
+      if (url === null) return;
+      if (!youtubeId(url)) { showToast("Esse link não parece ser um vídeo do YouTube."); return; }
+      content = element.content;
+      extra.url = url;
+      extra.title = window.prompt("Título do vídeo:", element.title || "Vídeo de estudo") || element.title;
+    }
+    if (content === null) return;
+    pushHistory();
+    element.content = String(content);
+    Object.assign(element, extra);
+    renderAll();
+    saveWorkspace();
+  }
+
+  function deleteElement(id) {
+    if (!state.elements.some(item => item.id === id)) return;
+    pushHistory();
+    state.elements = state.elements.filter(item => item.id !== id);
+    if (state.selectedId === id) state.selectedId = null;
+    renderAll();
+    saveWorkspace();
   }
 
   function deleteStrokeAt(point) {
@@ -433,8 +690,40 @@
     }
   }
 
+  function pointSegmentDistance(point, start, end) {
+    const dx = end.x - start.x, dy = end.y - start.y;
+    if (dx === 0 && dy === 0) return Math.hypot(point.x - start.x, point.y - start.y);
+    const t = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy));
+  }
+
   function updateEmptyHint() {
     $("#emptyHint").classList.toggle("hidden", state.elements.length > 0 || state.strokes.length > 0);
+  }
+
+  function setTool(tool) {
+    currentTool = tool;
+    document.querySelectorAll("[data-tool]").forEach(button => button.classList.toggle("active", button.dataset.tool === tool));
+    viewport.style.cursor = tool === "pen" ? "crosshair" : tool === "eraser" ? "cell" : tool === "hand" ? "grab" : "default";
+    if (tool === "text" || tool === "formula" || tool === "question" || tool === "video") {
+      addByType(tool);
+      setTool("select");
+    }
+  }
+
+  function zoomAt(clientX, clientY, factor) {
+    const rect = viewport.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const before = state.view.scale;
+    const after = Math.max(.25, Math.min(2.5, before * factor));
+    const worldX = (px - state.view.x) / before;
+    const worldY = (py - state.view.y) / before;
+    state.view.scale = after;
+    state.view.x = px - worldX * after;
+    state.view.y = py - worldY * after;
+    renderView();
+    saveWorkspace();
   }
 
   function startPointer(event) {
