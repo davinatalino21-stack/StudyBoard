@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#f7f8fc">
   <meta name="description" content="StudyBoard — seu quadro digital para estudar, escrever e organizar ideias.">
   <title>StudyBoard — Quadro de estudos</title>
-  <link rel="stylesheet" href="styles.css?v=mobile-draw5">
+  <link rel="stylesheet" href="styles.css?v=mobile-draw6">
   <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-svg.js"></script>
-  <script defer src="app.js?v=mobile-draw5"></script>
+  <script defer src="app.js?v=mobile-draw6"></script>
   <script defer src="sync.js?v=screen2tex-ai3"></script>
 </head>
 <body>
@@ -86,6 +86,20 @@
             <button class="hint-button" id="firstFormulaBtn">＋ Inserir primeira fórmula</button>
           </div>
           <div class="board-coordinates" id="coordinateLabel">x: 0 · y: 0</div>
+          <div class="selection-marquee" id="selectionMarquee" hidden></div>
+          <div class="mobile-draw-toolbar" id="mobileDrawToolbar" aria-label="Ferramentas de desenho">
+            <button type="button" class="mobile-tool-button active" data-mobile-tool="pen" aria-label="Caneta" title="Caneta">✎</button>
+            <button type="button" class="mobile-tool-button" data-mobile-tool="eraser" aria-label="Borracha" title="Borracha">⌫</button>
+            <button type="button" class="mobile-tool-button" data-mobile-tool="aiSelect" aria-label="Selecionar expressão para corrigir" title="Selecionar expressão para corrigir">▧</button>
+            <span class="mobile-toolbar-divider"></span>
+            <label class="mobile-color-label" title="Cor da caneta"><input id="mobilePenColor" type="color" value="#315eea" aria-label="Cor da caneta"></label>
+            <input id="mobilePenSize" class="mobile-size-control" type="range" min="2" max="16" value="4" aria-label="Espessura do traço">
+            <span class="mobile-toolbar-divider"></span>
+            <button type="button" class="mobile-tool-button" id="mobileUndoBtn" aria-label="Desfazer" title="Desfazer">↶</button>
+            <button type="button" class="mobile-tool-button" id="mobileRedoBtn" aria-label="Refazer" title="Refazer">↷</button>
+            <button type="button" class="mobile-tool-button active" id="mobileAutoCorrectBtn" aria-label="Correção automática ligada" aria-pressed="true" title="Alternar correção automática">✦</button>
+            <button type="button" class="mobile-ai-correct" id="mobileAiCorrectBtn" disabled>Corrigir seleção</button>
+          </div>
         </div>
         <footer class="board-footer">
           <span><kbd>Espaço</kbd> + arrastar para mover</span>
