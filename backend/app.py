@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import math
 import os
+os.environ["GRADIO_SSR_MODE"] = "false"
 import re
 import threading
 import uuid
@@ -99,6 +100,8 @@ def add(kind: str, content: str, *, title="", answer="", url="", label="", x=Non
         return item
 
 app = Server()
+# Hugging Face Spaces expects the Gradio entry object to be named `demo`.
+demo = app
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["https://davinatalino21-stack.github.io", "http://localhost:8000", "http://127.0.0.1:8000"],
@@ -218,7 +221,7 @@ def board_clear(confirm: bool, access_token: str):
 
 if __name__ == "__main__":
     # Disable Gradio 6 SSR/Node proxy in Spaces. The Python server must bind directly to port 7860.
-    app.launch(
+    demo.launch(
         server_name="0.0.0.0",
         server_port=7860,
         mcp_server=True,
