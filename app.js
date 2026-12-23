@@ -183,6 +183,8 @@
     card.dataset.id = element.id;
     card.style.left = element.x + "px";
     card.style.top = element.y + "px";
+    if (Number.isFinite(Number(element.width)) && Number(element.width) > 0) card.style.width = element.width + "px";
+    if (element.type !== "video" && Number.isFinite(Number(element.height)) && Number(element.height) > 0) card.style.height = element.height + "px";
 
     const header = document.createElement("div");
     header.className = "card-header";
@@ -282,8 +284,17 @@
       card.append(frame, link);
     }
 
+    const resizeHandle = document.createElement("button");
+    resizeHandle.className = "resize-handle";
+    resizeHandle.type = "button";
+    resizeHandle.title = element.type === "video" ? "Redimensionar mantendo 16:9" : "Redimensionar cartão";
+    resizeHandle.setAttribute("aria-label", "Redimensionar cartão");
+    resizeHandle.addEventListener("pointerdown", event => event.stopPropagation());
+    resizeHandle.addEventListener("click", event => event.stopPropagation());
+    card.appendChild(resizeHandle);
+
     card.addEventListener("dblclick", event => {
-      if (event.target.closest("button, iframe, a")) return;
+      if (event.target.closest("button, a, iframe, .resize-handle")) return;
       editElement(element.id);
     });
     return card;
@@ -495,8 +506,29 @@
   function startPointer(event) {
     if (event.button !== undefined && event.button !== 0 && event.button !== 1) return;
     const card = event.target.closest(".board-card");
-    const action = event.target.closest("button, a, iframe");
+    const resizeHandle = event.target.closest(".resize-handle");
+    const action = event.target.closest("button, a, iframe, .resize-handle");
     const worldPoint = screenToWorld(event.clientX, event.clientY);
+
+    if (resizeHandle && card && currentTool === "select") {
+      const id = card.dataset.id;
+      const item = state.elements.find(element => element.id === id);
+      if (!item) return;
+      pushHistory();
+      state.selectedId = id;
+      activePointer = {
+        kind: "resizeCard",
+        id,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        originWidth: item.width || card.offsetWidth,
+        originHeight: item.height || card.offsetHeight
+      };
+      renderElements();
+      viewport.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+      return;
+    }
     lastPointerWorld = worldPoint;
 
     if (currentTool === "pen" && !action) {
@@ -572,13 +604,31 @@
         const card = world.querySelector(`[data-id="${activePointer.id}"]`);
         if (card) { card.style.left = element.x + "px"; card.style.top = element.y + "px"; }
       }
+    } else if (activePointer.kind === "resizeCard") {
+      const element = state.elements.find(item => item.id === activePointer.id);
+      if (element) {
+        const dx = (event.clientX - activePointer.clientX) / state.view.scale;
+        const dy = (event.clientY - activePointer.clientY) / state.view.scale;
+        const minWidth = element.type === "formula" ? 230 : element.type === "video" ? 240 : 180;
+        element.width = Math.max(minWidth, Math.min(900, activePointer.originWidth + dx));
+        if (element.type === "video") {
+          delete element.height;
+        } else {
+          element.height = Math.max(90, Math.min(900, activePointer.originHeight + dy));
+        }
+        const card = world.querySelector(`[data-id="${activePointer.id}"]`);
+        if (card) {
+          card.style.width = element.width + "px";
+          if (element.type !== "video") card.style.height = element.height + "px";
+        }
+      }
     }
     event.preventDefault();
   }
 
   function endPointer() {
     if (!activePointer) return;
-    const changed = ["draw", "erase", "pan", "moveCard"].includes(activePointer.kind);
+    const changed = ["draw", "erase", "pan", "moveCard", "resizeCard"].includes(activePointer.kind);
     activePointer = null;
     document.body.classList.remove("is-drawing", "is-panning");
     if (changed) {
