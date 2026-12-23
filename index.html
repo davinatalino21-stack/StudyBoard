@@ -30,10 +30,13 @@
         <button class="icon-button" id="zoomOutBtn" title="Diminuir zoom" aria-label="Diminuir zoom">−</button>
         <span class="zoom-label" id="zoomLabel">100%</span>
         <button class="icon-button" id="zoomInBtn" title="Aumentar zoom" aria-label="Aumentar zoom">+</button>
+        <button class="secondary-button" id="pagesBtn">Páginas</button>
         <button class="secondary-button" id="printBtn">Imprimir / PDF</button>
-        <button class="secondary-button" id="importBtn">Importar</button>
+        <button class="secondary-button" id="importBtn">Importar quadro</button>
+        <button class="secondary-button" id="importDocumentBtn">PDF / Imagem</button>
         <button class="primary-button" id="exportBtn">Exportar quadro</button>
         <input id="importInput" type="file" accept=".json,.studyboard,application/json" hidden>
+        <input id="importDocumentInput" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" hidden>
       </div>
     </header>
 
@@ -89,6 +92,12 @@
           </div>
           <div class="board-coordinates" id="coordinateLabel">x: 0 · y: 0</div>
           <div class="selection-marquee" id="selectionMarquee" hidden></div>
+          <div class="selection-toolbar" id="selectionToolbar" hidden aria-label="Ações da seleção">
+            <span id="selectionCount">0 selecionados</span>
+            <button type="button" id="duplicateSelectionBtn">Duplicar</button>
+            <button type="button" id="groupSelectionBtn">Agrupar</button>
+            <button type="button" id="rotateSelectionBtn">Girar 90°</button>
+          </div>
           <div class="mobile-draw-toolbar" id="mobileDrawToolbar" aria-label="Ferramentas de desenho">
             <button type="button" class="mobile-tool-button active" data-mobile-tool="pen" aria-label="Caneta" title="Caneta">✎</button>
             <button type="button" class="mobile-tool-button" data-mobile-tool="eraser" aria-label="Borracha" title="Borracha">⌫</button>
@@ -161,6 +170,60 @@
     </div>
     <p class="dialog-footnote">A primeira versão salva seu quadro neste navegador. Exporte um arquivo para fazer backup ou continuar em outro dispositivo.</p>
   </dialog>
+  <dialog id="pagesDialog" class="feature-dialog">
+    <div class="dialog-head"><div><p class="eyebrow">ORGANIZAÇÃO</p><h2>Páginas e matérias</h2></div><button class="icon-button" id="closePagesDialog" aria-label="Fechar">×</button></div>
+    <p class="feature-intro">Cada página possui desenhos e cartões independentes. Duplique uma página para criar um modelo reutilizável.</p>
+    <div id="pagesList" class="pages-list"></div>
+    <div class="page-actions">
+      <button class="secondary-button" id="newPageBtn">Nova página</button>
+      <button class="secondary-button" id="duplicatePageBtn">Duplicar atual</button>
+      <button class="secondary-button" id="renamePageBtn">Renomear</button>
+      <button class="secondary-button" id="deletePageBtn">Excluir atual</button>
+    </div>
+    <div class="template-actions">
+      <strong>Começar com um modelo</strong>
+      <button class="secondary-button" id="mathTemplateBtn">Modelo de matemática</button>
+      <button class="secondary-button" id="summaryTemplateBtn">Modelo de resumo</button>
+    </div>
+  </dialog>
+
+  <dialog id="aiPreviewDialog" class="feature-dialog">
+    <div class="dialog-head"><div><p class="eyebrow">RECONHECIMENTO POR IA</p><h2>Prévia da fórmula</h2></div><button class="icon-button" id="closeAiPreviewBtn" aria-label="Fechar">×</button></div>
+    <p class="feature-intro">A escrita original continua no quadro até você aceitar a substituição. Revise ou edite o LaTeX abaixo.</p>
+    <label class="feature-label" for="aiPreviewLatex">Fórmula reconhecida (LaTeX)</label>
+    <textarea id="aiPreviewLatex" rows="3" spellcheck="false"></textarea>
+    <div id="aiPreviewRender" class="ai-preview-render" aria-label="Prévia renderizada"></div>
+    <div class="dialog-actions">
+      <button class="secondary-button" id="rejectAiPreviewBtn">Manter escrita original</button>
+      <button class="primary-button" id="acceptAiPreviewBtn">Aceitar fórmula</button>
+    </div>
+  </dialog>
+
+  <dialog id="exerciseDialog" class="feature-dialog">
+    <div class="dialog-head"><div><p class="eyebrow">MODO RESOLUÇÃO</p><h2>Verificar uma etapa</h2></div><button class="icon-button" id="closeExerciseBtn" aria-label="Fechar">×</button></div>
+    <p class="feature-intro">Digite a etapa anterior e a próxima transformação. O verificador confere se a relação matemática foi preservada; ele não substitui a explicação do professor.</p>
+    <label class="feature-label" for="exercisePrevious">Etapa anterior</label>
+    <input id="exercisePrevious" type="text" placeholder="Ex.: 2x + 4 = 10">
+    <label class="feature-label" for="exerciseNext">Sua próxima etapa</label>
+    <input id="exerciseNext" type="text" placeholder="Ex.: 2x = 6">
+    <div id="exerciseResult" class="exercise-result" aria-live="polite">O resultado da verificação aparecerá aqui.</div>
+    <div id="exerciseSteps" class="exercise-steps"></div>
+    <div class="dialog-actions">
+      <button class="secondary-button" id="addExerciseStepBtn">Adicionar etapa ao quadro</button>
+      <button class="primary-button" id="checkExerciseStepBtn">Verificar etapa</button>
+    </div>
+  </dialog>
+
+  <dialog id="syncConflictDialog" class="feature-dialog">
+    <div class="dialog-head"><div><p class="eyebrow">SINCRONIZAÇÃO</p><h2>Há duas versões do quadro</h2></div></div>
+    <p class="feature-intro">Outro dispositivo ou o ChatGPT alterou o quadro enquanto esta versão estava offline. Escolha qual versão deve prevalecer. A sua cópia local está preservada até você decidir.</p>
+    <div class="dialog-actions">
+      <button class="secondary-button" id="syncUseRemoteBtn">Usar versão do servidor</button>
+      <button class="primary-button" id="syncKeepLocalBtn">Manter minha versão</button>
+    </div>
+  </dialog>
+
+  <button class="secondary-button exercise-open-button" id="openExerciseBtn" title="Verificar etapas de um exercício">Modo resolução</button>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
