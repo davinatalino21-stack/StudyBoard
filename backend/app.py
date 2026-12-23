@@ -7,6 +7,7 @@ os.environ["GRADIO_SSR_MODE"] = "false"
 import re
 import threading
 import uuid
+import spaces
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse
 
@@ -69,6 +70,21 @@ def video_id(url: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_-]{6,20}", result):
         raise ValueError("Link de vídeo do YouTube inválido.")
     return result
+
+
+@spaces.GPU(duration=15)
+def _zero_gpu_probe():
+    """Run a brief, real GPU availability check inside a ZeroGPU allocation."""
+    import torch
+
+    if not torch.cuda.is_available():
+        return {"available": False, "gpu": None}
+    props = torch.cuda.get_device_properties(0)
+    return {
+        "available": True,
+        "gpu": props.name,
+        "memory_gb": round(props.total_memory / (1024 ** 3), 2),
+    }
 
 def snapshot():
     import copy
@@ -144,6 +160,14 @@ async def put_board(request: Request, authorization: str | None = Header(default
             return changed()
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@app.mcp.tool(name="board_gpu_status")
+@app.api(name="board_gpu_status")
+def board_gpu_status(access_token: str):
+    """Verifica a disponibilidade da GPU dinâmica do Hugging Face ZeroGPU."""
+    auth(access_token)
+    return _zero_gpu_probe()
 
 @app.mcp.tool(name="board_get_state")
 @app.api(name="board_get_state")
