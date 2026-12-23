@@ -20,6 +20,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 import gradio as gr
 from gradio import Server
 from oauth import install_oauth, install_oauth_middleware, verify_bearer
+from screen2tex import recognize_formula
 
 TOKEN = os.getenv("STUDYBOARD_ACCESS_TOKEN", "").strip()
 MAX_ELEMENTS = 1000
