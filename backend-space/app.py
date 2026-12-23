@@ -193,18 +193,23 @@ async def put_board(request: Request, authorization: str | None = Header(default
         payload = await request.json()
         if not isinstance(payload, dict):
             raise ValueError("O corpo precisa ser um objeto JSON.")
-        elements, strokes, view = payload.get("elements", []), payload.get("strokes", []), payload.get("view", {})
+        elements, strokes = payload.get("elements", []), payload.get("strokes", [])
+        has_view = "view" in payload
+        view = payload.get("view")
         if not isinstance(elements, list) or len(elements) > MAX_ELEMENTS:
             raise ValueError(f"Máximo de {MAX_ELEMENTS} cartões.")
         if not isinstance(strokes, list) or len(strokes) > MAX_STROKES:
             raise ValueError(f"Máximo de {MAX_STROKES} traços.")
-        if not isinstance(view, dict):
+        if has_view and not isinstance(view, dict):
             raise ValueError("Visualização inválida.")
-        scale = coord(view.get("scale", 1), "scale")
+        scale = coord(view.get("scale", 1), "scale") if has_view else None
         with lock:
             state["elements"] = elements
             state["strokes"] = strokes
-            state["view"] = {"x": coord(view.get("x", 0), "x"), "y": coord(view.get("y", 0), "y"), "scale": max(.25, min(2.5, scale))}
+            # Viewport navigation is local to each browser/device. Older clients
+            # may still send "view", so preserve compatibility when it is present.
+            if has_view:
+                state["view"] = {"x": coord(view.get("x", 0), "x"), "y": coord(view.get("y", 0), "y"), "scale": max(.25, min(2.5, scale))}
             return changed()
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc)) from exc
