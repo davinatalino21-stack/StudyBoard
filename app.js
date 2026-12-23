@@ -278,6 +278,8 @@
     const count = selectedStrokeIds.size;
     button.disabled = count === 0 || aiRecognitionInProgress;
     button.textContent = count ? `Corrigir (${count})` : "Corrigir seleção";
+    const desktopButton = $("#correctSelectionBtn");
+    if (desktopButton) desktopButton.disabled = count === 0 || aiRecognitionInProgress;
   }
 
   function clearMobileSelection() {
@@ -294,7 +296,7 @@
     const succeeded = await applyAutoCorrection(ids, { manual: true, recordHistory: true });
     if (succeeded) {
       clearMobileSelection();
-      setTool("pen");
+      setTool(mobileDrawMode ? "pen" : "select");
     }
   }
 
@@ -854,7 +856,7 @@
     marquee.style.height = height + "px";
   }
 
-  function finishMobileStrokeSelection(pointer) {
+  function finishStrokeSelection(pointer) {
     const a = screenToWorld(pointer.startClientX, pointer.startClientY);
     const b = screenToWorld(pointer.clientX, pointer.clientY);
     const bounds = {
@@ -1044,7 +1046,7 @@
     const finishedStrokeId = finished.kind === "draw" ? finished.strokeId : null;
     const changed = ["draw", "erase", "pan", "moveCard", "resizeCard"].includes(finished.kind);
     if (finished.kind === "strokeSelect") {
-      finishMobileStrokeSelection(finished);
+      finishStrokeSelection(finished);
       activePointer = null;
       return;
     }
@@ -1093,6 +1095,21 @@
       return;
     }
     lastPointerWorld = worldPoint;
+
+    if (currentTool === "aiSelect" && !action) {
+      activePointer = {
+        kind: "strokeSelect",
+        pointerId: event.pointerId,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        clientX: event.clientX,
+        clientY: event.clientY
+      };
+      updateSelectionMarquee(activePointer);
+      viewport.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+      return;
+    }
 
     if (currentTool === "pen" && !action) {
       if (!autoCorrectionEnabled || !pendingCorrectionIds.length) pushHistory();
@@ -1161,6 +1178,10 @@
       }
     } else if (activePointer.kind === "erase") {
       deleteStrokeAt(point);
+    } else if (activePointer.kind === "strokeSelect") {
+      activePointer.clientX = event.clientX;
+      activePointer.clientY = event.clientY;
+      updateSelectionMarquee(activePointer);
     } else if (activePointer.kind === "pan") {
       state.view.x = activePointer.originX + event.clientX - activePointer.clientX;
       state.view.y = activePointer.originY + event.clientY - activePointer.clientY;
@@ -1308,6 +1329,7 @@
   $("#mobileRedoBtn").addEventListener("click", redo);
   $("#mobileAutoCorrectBtn").addEventListener("click", toggleAutoCorrection);
   $("#mobileAiCorrectBtn").addEventListener("click", correctSelectedStrokes);
+  $("#correctSelectionBtn").addEventListener("click", correctSelectedStrokes);
   updateMobileSelectionControls();
   $("#undoBtn").addEventListener("click", undo);
   $("#redoBtn").addEventListener("click", redo);
