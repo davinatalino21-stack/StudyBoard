@@ -18,6 +18,9 @@ jobs:
       - name: Checkout StudyBoard
         uses: actions/checkout@v4
 
+      - name: Validate Python syntax
+        run: python -m py_compile backend-space/app.py backend-space/oauth.py backend-space/screen2tex.py
+
       - name: Publish backend files to Hugging Face Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
