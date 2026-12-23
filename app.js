@@ -658,6 +658,10 @@
         frame.loading = "lazy";
         preview.appendChild(frame);
       }
+      const annotationLayer = document.createElement("div");
+      annotationLayer.className = "document-annotation-layer";
+      annotationLayer.setAttribute("aria-hidden", "true");
+      preview.appendChild(annotationLayer);
       const caption = document.createElement("div");
       caption.className = "document-caption";
       caption.textContent = element.fileName || "Documento";
@@ -1118,6 +1122,7 @@
 
   function setTool(tool) {
     currentTool = tool;
+    document.body.classList.toggle("document-annotation-mode", ["pen", "eraser", "aiSelect"].includes(tool));
     document.querySelectorAll("[data-tool]").forEach(button => button.classList.toggle("active", button.dataset.tool === tool));
     document.querySelectorAll("[data-mobile-tool]").forEach(button => button.classList.toggle("active", button.dataset.mobileTool === tool));
     viewport.style.cursor = tool === "pen" ? "crosshair" : tool === "eraser" ? "cell" : tool === "hand" ? "grab" : "default";
