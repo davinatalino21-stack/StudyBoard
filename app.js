@@ -2027,6 +2027,10 @@
         // The viewport is device-local: remote sync must never move this device's camera.
         state.selectedId = null;
         state.selectedIds = [];
+        selectedStrokeIds.clear();
+        history.undo = [];
+        history.redo = [];
+        updateHistoryButtons();
         renderAll();
         saveWorkspace();
       } finally {
