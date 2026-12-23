@@ -13,7 +13,7 @@
     activePageId: "page_default"
   };
   const history = { undo: [], redo: [] };
-  const MAX_HISTORY = 60;
+  const MAX_HISTORY = 40;
   let activePointer = null;
   const mobileDrawMedia = window.matchMedia("(max-width: 960px) and (pointer: coarse)");
   let mobileDrawMode = mobileDrawMedia.matches;
@@ -71,12 +71,14 @@
 
   function snapshot() {
     syncActivePageRecord();
+    const active = currentPage();
     return JSON.stringify({
       view: state.view,
       selectedId: state.selectedId,
       selectedIds: state.selectedIds,
-      pages: state.pages,
-      activePageId: state.activePageId
+      activePageId: state.activePageId,
+      pagesMeta: state.pages.map(page => ({ id: page.id, name: page.name })),
+      activePage: { elements: active.elements, strokes: active.strokes }
     });
   }
 
@@ -90,14 +92,33 @@
   function restoreSnapshot(serialized) {
     try {
       const data = JSON.parse(serialized);
-      state.pages = Array.isArray(data.pages) ? data.pages : [];
-      state.activePageId = data.activePageId || "page_default";
-      if (state.pages.length) loadActivePage();
-      else {
-        state.elements = Array.isArray(data.elements) ? data.elements : [];
-        state.strokes = Array.isArray(data.strokes) ? data.strokes : [];
-        state.pages = [{ id: "page_default", name: "Meu quadro", elements: clone(state.elements), strokes: clone(state.strokes) }];
-        state.activePageId = "page_default";
+      if (Array.isArray(data.pagesMeta) && data.activePage) {
+        const currentPages = new Map((state.pages || []).map(page => [page.id, page]));
+        state.activePageId = data.activePageId || data.pagesMeta[0]?.id || "page_default";
+        state.pages = data.pagesMeta.map(meta => {
+          const existing = currentPages.get(meta.id);
+          if (meta.id === state.activePageId) {
+            return {
+              id: meta.id, name: meta.name || "Página",
+              elements: clone(Array.isArray(data.activePage.elements) ? data.activePage.elements : []),
+              strokes: clone(Array.isArray(data.activePage.strokes) ? data.activePage.strokes : [])
+            };
+          }
+          return existing
+            ? { ...existing, name: meta.name || existing.name }
+            : { id: meta.id, name: meta.name || "Página", elements: [], strokes: [] };
+        });
+        loadActivePage();
+      } else {
+        state.pages = Array.isArray(data.pages) ? data.pages : [];
+        state.activePageId = data.activePageId || "page_default";
+        if (state.pages.length) loadActivePage();
+        else {
+          state.elements = Array.isArray(data.elements) ? data.elements : [];
+          state.strokes = Array.isArray(data.strokes) ? data.strokes : [];
+          state.pages = [{ id: "page_default", name: "Meu quadro", elements: clone(state.elements), strokes: clone(state.strokes) }];
+          state.activePageId = "page_default";
+        }
       }
       state.view = data.view && Number.isFinite(data.view.scale) ? data.view : { ...DEFAULT_VIEW };
       state.selectedId = data.selectedId || null;
