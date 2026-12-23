@@ -196,5 +196,21 @@
     });
   }
 
+  // Authenticated request for handwritten formula recognition.
+  window.StudyBoardAI = Object.freeze({
+    async recognize(imageBlob) {
+      if (!imageBlob) throw new Error("Imagem da expressão não informada.");
+      if (!token && !await ensureToken()) throw new Error("Conecte o StudyBoard ao servidor para usar a IA.");
+      const response = await request("/api/recognize", {
+        method: "POST",
+        headers: { "Content-Type": imageBlob.type || "image/png" },
+        body: imageBlob
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || "O servidor de IA não respondeu corretamente.");
+      return data;
+    }
+  });
+
   initialConnect();
 })();
