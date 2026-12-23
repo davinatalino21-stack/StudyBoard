@@ -239,6 +239,31 @@ def board_move_element(element_id: str, x: float, y: float, authorization: gr.He
                 return item.copy()
     raise ValueError("Cartão não encontrado.")
 
+@app.mcp.tool(name="board_resize_element")
+@app.api(name="board_resize_element")
+def board_resize_element(
+    element_id: str,
+    authorization: gr.Header,
+    width: float | None = None,
+    height: float | None = None,
+) -> dict:
+    """Redimensiona um cartão; vídeos mantêm a proporção 16:9 automaticamente."""
+    auth_header(authorization, "board:write")
+    if width is None and height is None:
+        raise ValueError("Informe width e/ou height.")
+    with lock:
+        for item in state["elements"]:
+            if item.get("id") == element_id:
+                if width is not None:
+                    item["width"] = max(180, min(900, coord(width, "width")))
+                if height is not None and item.get("type") != "video":
+                    item["height"] = max(90, min(900, coord(height, "height")))
+                if item.get("type") == "video":
+                    item.pop("height", None)
+                changed()
+                return item.copy()
+    raise ValueError("Cartão não encontrado.")
+
 @app.mcp.tool(name="board_delete_element")
 @app.api(name="board_delete_element")
 def board_delete_element(element_id: str, authorization: gr.Header) -> str:
