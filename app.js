@@ -1867,7 +1867,16 @@
   document.querySelectorAll("[data-tool]").forEach(button => button.addEventListener("click", () => setTool(button.dataset.tool)));
   document.querySelectorAll("[data-add]").forEach(button => button.addEventListener("click", () => addByType(button.dataset.add)));
   $("#focusModeBtn").addEventListener("click", toggleFocusMode);
-  $("#focusModeFloatBtn").addEventListener("click", toggleFocusMode);
+  // Delegação em captura: o botão fixo fica fora do canvas e não depende
+  // dos eventos de pointer usados para desenhar e arrastar no quadro.
+  document.addEventListener("click", event => {
+    const exitButton = event.target.closest("#focusModeFloatBtn");
+    if (!exitButton) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    setFocusMode(false);
+  }, true);
   updateFocusModeButtons();
   $("#autoCorrectBtn").addEventListener("click", toggleAutoCorrection);
   updateAutoCorrectionButton();
