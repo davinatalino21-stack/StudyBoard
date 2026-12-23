@@ -29,7 +29,9 @@ state = {
 def auth(token: str | None) -> None:
     if not TOKEN:
         raise ValueError("Configure STUDYBOARD_ACCESS_TOKEN nos Secrets do Space.")
-    if not token or not hmac.compare_digest(token.strip(), TOKEN):
+    # compare_digest(str, str) accepts ASCII only; compare UTF-8 bytes instead
+    # so tokens containing valid Unicode characters do not crash authentication.
+    if not token or not hmac.compare_digest(token.strip().encode("utf-8"), TOKEN.encode("utf-8")):
         raise ValueError("Token de acesso ausente ou inválido.")
 
 def auth_header(value: str | None) -> None:
