@@ -232,3 +232,69 @@ body.focus-mode .focus-float-btn { display: grid; }
 @media print {
   .focus-float-btn { display: none !important; }
 }
+
+
+/* Mobile: o quadro vira uma superfície dedicada à escrita à mão. */
+@media (max-width: 780px) and (pointer: coarse) {
+  html, body {
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body.mobile-draw-mode .app-shell {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body.mobile-draw-mode .topbar,
+  body.mobile-draw-mode .tool-rail,
+  body.mobile-draw-mode .board-heading,
+  body.mobile-draw-mode .board-footer,
+  body.mobile-draw-mode .side-panel,
+  body.mobile-draw-mode .board-coordinates,
+  body.mobile-draw-mode .empty-hint,
+  body.mobile-draw-mode .focus-float-btn,
+  body.mobile-draw-mode .toast {
+    display: none !important;
+  }
+  body.mobile-draw-mode .workspace,
+  body.mobile-draw-mode .board-area {
+    display: flex;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  body.mobile-draw-mode .board-area {
+    flex-direction: column;
+    gap: 0;
+  }
+  body.mobile-draw-mode .board-viewport {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+  /* Cards e vídeos continuam salvos, mas não ocupam a tela de desenho mobile. */
+  body.mobile-draw-mode .world-layer {
+    display: none !important;
+  }
+  body.mobile-draw-mode .board-grid {
+    background-image: radial-gradient(#e8ebf2 1px, transparent 1px);
+  }
+}
