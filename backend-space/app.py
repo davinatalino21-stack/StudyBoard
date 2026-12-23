@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import ast
+import copy
 import hmac
 import hashlib
 import math
@@ -30,6 +32,8 @@ state = {
     "app": "StudyBoard", "version": 1, "revision": 0,
     "updated_at": datetime.now(timezone.utc).isoformat(),
     "elements": [], "strokes": [], "view": {"x": 0, "y": 0, "scale": 1},
+    "pages": [{"id": "page_default", "name": "Meu quadro", "elements": [], "strokes": []}],
+    "activePageId": "page_default",
 }
 
 def auth(token: str | None) -> None:
@@ -104,11 +108,21 @@ def _zero_gpu_probe():
     }
 
 def snapshot():
-    import copy
     with lock:
         return copy.deepcopy(state)
 
+def sync_active_page():
+    pages = state.setdefault("pages", [])
+    active_id = state.get("activePageId", "page_default")
+    page = next((item for item in pages if item.get("id") == active_id), None)
+    if page is None:
+        page = {"id": active_id, "name": "Meu quadro", "elements": [], "strokes": []}
+        pages.append(page)
+    page["elements"] = copy.deepcopy(state["elements"])
+    page["strokes"] = copy.deepcopy(state["strokes"])
+
 def changed():
+    sync_active_page()
     state["revision"] += 1
     state["updated_at"] = datetime.now(timezone.utc).isoformat()
     return snapshot()
@@ -196,23 +210,249 @@ async def put_board(request: Request, authorization: str | None = Header(default
         elements, strokes = payload.get("elements", []), payload.get("strokes", [])
         has_view = "view" in payload
         view = payload.get("view")
-        if not isinstance(elements, list) or len(elements) > MAX_ELEMENTS:
-            raise ValueError(f"Máximo de {MAX_ELEMENTS} cartões.")
-        if not isinstance(strokes, list) or len(strokes) > MAX_STROKES:
-            raise ValueError(f"Máximo de {MAX_STROKES} traços.")
+        pages = payload.get("pages")
+        active_page_id = payload.get("activePageId", state.get("activePageId", "page_default"))
+        if pages is not None:
+            if not isinstance(pages, list) or not 1 <= len(pages) <= 100:
+                raise ValueError("O quadro pode ter de 1 a 100 páginas.")
+            ids = set()
+            normalized_pages = []
+            for page in pages:
+                if not isinstance(page, dict):
+                    raise ValueError("Uma página possui formato inválido.")
+                page_id = page.get("id")
+                name = page.get("name", "Página")
+                page_elements = page.get("elements", [])
+                page_strokes = page.get("strokes", [])
+                if not isinstance(page_id, str) or not page_id or page_id in ids:
+                    raise ValueError("Identificador de página inválido ou repetido.")
+                if not isinstance(name, str) or len(name) > 50:
+                    raise ValueError("Nome de página inválido.")
+                if not isinstance(page_elements, list) or len(page_elements) > MAX_ELEMENTS:
+                    raise ValueError(f"Cada página pode ter até {MAX_ELEMENTS} cartões.")
+                if not isinstance(page_strokes, list) or len(page_strokes) > MAX_STROKES:
+                    raise ValueError(f"Cada página pode ter até {MAX_STROKES} traços.")
+                ids.add(page_id)
+                normalized_pages.append({
+                    "id": page_id, "name": name,
+                    "elements": page_elements, "strokes": page_strokes
+                })
+            if active_page_id not in ids:
+                raise ValueError("A página ativa não existe no conjunto enviado.")
+        else:
+            if not isinstance(elements, list) or len(elements) > MAX_ELEMENTS:
+                raise ValueError(f"Máximo de {MAX_ELEMENTS} cartões.")
+            if not isinstance(strokes, list) or len(strokes) > MAX_STROKES:
+                raise ValueError(f"Máximo de {MAX_STROKES} traços.")
         if has_view and not isinstance(view, dict):
             raise ValueError("Visualização inválida.")
         scale = coord(view.get("scale", 1), "scale") if has_view else None
         with lock:
-            state["elements"] = elements
-            state["strokes"] = strokes
-            # Viewport navigation is local to each browser/device. Older clients
-            # may still send "view", so preserve compatibility when it is present.
+            if pages is not None:
+                state["pages"] = normalized_pages
+                state["activePageId"] = active_page_id
+                current = next(page for page in normalized_pages if page["id"] == active_page_id)
+                state["elements"] = copy.deepcopy(current["elements"])
+                state["strokes"] = copy.deepcopy(current["strokes"])
+            else:
+                state["elements"] = elements
+                state["strokes"] = strokes
+            # Viewport navigation is local to each browser/device.
             if has_view:
                 state["view"] = {"x": coord(view.get("x", 0), "x"), "y": coord(view.get("y", 0), "y"), "scale": max(.25, min(2.5, scale))}
             return changed()
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+def parse_safe_math_relation(source: str):
+    """Parseia expressões aritméticas/equações sem eval ou chamadas de função."""
+    import sympy as sp
+
+    if not isinstance(source, str) or not source.strip() or len(source) > 240:
+        raise ValueError("Digite uma expressão com até 240 caracteres.")
+    raw = source.strip().replace("^", "**")
+    if raw.count("=") > 1:
+        raise ValueError("Use apenas um sinal de igualdade por etapa.")
+    is_equation = "=" in raw
+    if is_equation:
+        left_text, right_text = raw.split("=", 1)
+    else:
+        left_text, right_text = raw, None
+
+    def parse_part(text):
+        normalized = re.sub(r"(?<=\\d)\\s*(?=[A-Za-z])", "*", text)
+        normalized = re.sub(r"(?<=[A-Za-z0-9)])\\s*\\(", "*(", normalized)
+        tree = ast.parse(normalized, mode="eval")
+        if sum(1 for _ in ast.walk(tree)) > 100:
+            raise ValueError("A expressão ficou complexa demais para verificar.")
+        symbols = {}
+
+        def build(node, depth=0):
+            if depth > 20:
+                raise ValueError("A expressão é profunda demais.")
+            if isinstance(node, ast.Expression):
+                return build(node.body, depth + 1)
+            if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+                if abs(node.value) > 1000000:
+                    raise ValueError("Use números menores que um milhão.")
+                return sp.Integer(node.value) if isinstance(node.value, int) else sp.Float(node.value)
+            if isinstance(node, ast.Name) and re.fullmatch(r"[a-zA-Z]", node.id):
+                return symbols.setdefault(node.id, sp.Symbol(node.id))
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+                value = build(node.operand, depth + 1)
+                return value if isinstance(node.op, ast.UAdd) else -value
+            if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)):
+                left = build(node.left, depth + 1)
+                right = build(node.right, depth + 1)
+                if isinstance(node.op, ast.Pow):
+                    if right.free_symbols or right.is_number is not True or abs(float(right)) > 12:
+                        raise ValueError("Use expoentes numéricos entre -12 e 12.")
+                    return left ** right
+                if isinstance(node.op, ast.Add): return left + right
+                if isinstance(node.op, ast.Sub): return left - right
+                if isinstance(node.op, ast.Mult): return left * right
+                if isinstance(node.op, ast.Div):
+                    if right == 0: raise ValueError("Divisão por zero.")
+                    return left / right
+            raise ValueError("Use números, variáveis simples e operações +, -, ×, ÷ ou potência.")
+        return build(tree)
+
+    left = parse_part(left_text)
+    if is_equation:
+        right = parse_part(right_text)
+        return sp.simplify(left - right), True
+    return sp.simplify(left), False
+
+
+@app.post("/api/exercise/check-step")
+async def check_exercise_step(request: Request, authorization: str | None = Header(default=None)):
+    """Verifica se uma etapa algébrica preserva a expressão ou a equação anterior."""
+    auth_header(authorization, "board:write")
+    try:
+        payload = await request.json()
+        previous, current = payload.get("previous"), payload.get("next")
+        old_expr, old_equation = parse_safe_math_relation(previous)
+        new_expr, new_equation = parse_safe_math_relation(current)
+        if old_equation != new_equation:
+            return {"correct": False, "message": "Mantenha o mesmo formato: não misture uma equação com uma expressão isolada."}
+        import sympy as sp
+        difference = sp.simplify(old_expr - new_expr)
+        equivalent = difference == 0
+        if not equivalent and old_equation and old_expr != 0 and new_expr != 0:
+            ratio = sp.cancel(old_expr / new_expr)
+            equivalent = not ratio.free_symbols and ratio.is_finite is not False and ratio != 0
+        return {
+            "correct": bool(equivalent),
+            "message": (
+                "Etapa equivalente: a igualdade foi preservada."
+                if equivalent else
+                "Esta transformação não parece preservar a igualdade. Revise a operação aplicada aos dois lados."
+            )
+        }
+    except (ValueError, SyntaxError, TypeError, ZeroDivisionError) as exc:
+        raise HTTPException(422, str(exc) or "Não consegui interpretar uma das etapas.") from exc
+    except Exception as exc:
+        print(f"[ExerciseCheck] {type(exc).__name__}: {exc}", flush=True)
+        raise HTTPException(422, "Não foi possível comparar essas etapas matemáticas.") from exc
+
+
+@app.post("/api/board/operations")
+async def apply_board_operations(request: Request, authorization: str | None = Header(default=None)):
+    """Aplica alterações incrementais com controle otimista de revisão."""
+    auth_header(authorization, "board:write")
+    payload = await request.json()
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "O corpo precisa ser um objeto JSON.")
+    base_revision = payload.get("baseRevision")
+    operations = payload.get("operations")
+    if not isinstance(base_revision, int) or not isinstance(operations, list) or len(operations) > 10000:
+        raise HTTPException(400, "Lote de alterações inválido.")
+    with lock:
+        if base_revision != int(state.get("revision", 0)):
+            return JSONResponse(
+                status_code=409,
+                content={"detail": "O quadro mudou no servidor desde a última sincronização.", "state": snapshot()}
+            )
+        pages = state.setdefault("pages", [])
+        if not pages:
+            pages.append({"id": "page_default", "name": "Meu quadro", "elements": [], "strokes": []})
+            state["activePageId"] = "page_default"
+
+        def page_for(page_id):
+            return next((item for item in pages if item.get("id") == page_id), None)
+
+        def upsert(collection, item, maximum, label):
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                raise ValueError(f"{label} inválido.")
+            existing = next((index for index, current in enumerate(collection) if current.get("id") == item["id"]), None)
+            if existing is None:
+                if len(collection) >= maximum:
+                    raise ValueError(f"Limite de {label.lower()} atingido.")
+                collection.append(item)
+            else:
+                collection[existing] = item
+
+        try:
+            for operation in operations:
+                if not isinstance(operation, dict):
+                    raise ValueError("Operação inválida.")
+                kind = operation.get("op")
+                if kind == "page_upsert":
+                    page_id = operation.get("pageId")
+                    name = operation.get("name", "Página")
+                    if not isinstance(page_id, str) or not page_id or not isinstance(name, str) or len(name) > 50:
+                        raise ValueError("Dados de página inválidos.")
+                    page = page_for(page_id)
+                    if page is None:
+                        if len(pages) >= 100:
+                            raise ValueError("Limite de 100 páginas atingido.")
+                        pages.append({"id": page_id, "name": name, "elements": [], "strokes": []})
+                    else:
+                        page["name"] = name
+                elif kind == "page_delete":
+                    page_id = operation.get("pageId")
+                    if len(pages) <= 1:
+                        raise ValueError("O quadro precisa ter pelo menos uma página.")
+                    pages[:] = [page for page in pages if page.get("id") != page_id]
+                    if state.get("activePageId") == page_id:
+                        state["activePageId"] = pages[0]["id"]
+                elif kind == "active_page":
+                    page_id = operation.get("pageId")
+                    if page_for(page_id) is None:
+                        raise ValueError("A página ativa não existe.")
+                    state["activePageId"] = page_id
+                elif kind in {"element_upsert", "stroke_upsert"}:
+                    page = page_for(operation.get("pageId"))
+                    if page is None:
+                        raise ValueError("Página da alteração não encontrada.")
+                    is_element = kind == "element_upsert"
+                    key = "elements" if is_element else "strokes"
+                    upsert(page.setdefault(key, []), operation.get("item"), MAX_ELEMENTS if is_element else MAX_STROKES, "Cartões" if is_element else "Traços")
+                elif kind in {"element_delete", "stroke_delete"}:
+                    page = page_for(operation.get("pageId"))
+                    if page is None:
+                        raise ValueError("Página da alteração não encontrada.")
+                    key = "elements" if kind == "element_delete" else "strokes"
+                    item_id = operation.get("id")
+                    page[key] = [item for item in page.get(key, []) if item.get("id") != item_id]
+                elif kind == "clear_page":
+                    page = page_for(operation.get("pageId"))
+                    if page is None:
+                        raise ValueError("Página não encontrada.")
+                    page["elements"] = []
+                    page["strokes"] = []
+                else:
+                    raise ValueError("Tipo de operação desconhecido.")
+            active = page_for(state.get("activePageId"))
+            if active is None:
+                active = pages[0]
+                state["activePageId"] = active["id"]
+            state["elements"] = copy.deepcopy(active.get("elements", []))
+            state["strokes"] = copy.deepcopy(active.get("strokes", []))
+            return changed()
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(400, str(exc)) from exc
 
 
 @app.mcp.tool(name="board_gpu_status")
