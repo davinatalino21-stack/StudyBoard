@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#f7f8fc">
   <meta name="description" content="StudyBoard — seu quadro digital para estudar, escrever e organizar ideias.">
   <title>StudyBoard — Quadro de estudos</title>
-  <link rel="stylesheet" href="styles.css?v=mobile-draw7">
+  <link rel="stylesheet" href="styles.css?v=mobile-draw8">
   <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-svg.js"></script>
-  <script defer src="app.js?v=mobile-draw7"></script>
+  <script defer src="app.js?v=mobile-draw8"></script>
   <script defer src="sync.js?v=screen2tex-ai3"></script>
 </head>
 <body>
@@ -47,6 +47,7 @@
         <div class="tool-group">
           <button class="tool-button" data-tool="pen" title="Caneta (P)" aria-label="Caneta"><span>✎</span></button>
           <button class="tool-button" data-tool="eraser" title="Borracha (E)" aria-label="Borracha"><span>⌫</span></button>
+          <button class="tool-button" data-tool="aiSelect" title="Selecionar escrita para corrigir com IA" aria-label="Selecionar escrita para corrigir com IA"><span>▧</span></button>
           <button class="tool-button" data-tool="text" title="Adicionar texto (T)" aria-label="Adicionar texto"><span>T</span></button>
           <button class="tool-button" data-tool="formula" title="Adicionar fórmula (F)" aria-label="Adicionar fórmula"><span>∑</span></button>
           <button class="tool-button" data-tool="question" title="Adicionar questão" aria-label="Adicionar questão"><span>?</span></button>
@@ -54,6 +55,7 @@
         </div>
         <div class="rail-divider"></div>
         <button class="tool-button active" id="autoCorrectBtn" title="Correção automática ligada" aria-label="Correção automática ligada" aria-pressed="true"><span>✓</span></button>
+        <button class="tool-button" id="correctSelectionBtn" title="Corrigir seleção com IA" aria-label="Corrigir seleção com IA" disabled><span>✦</span></button>
         <div class="rail-spacer"></div>
         <div class="color-control">
           <label for="penColor" title="Cor da caneta">Cor</label>
