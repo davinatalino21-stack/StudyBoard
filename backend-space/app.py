@@ -374,10 +374,11 @@ async def apply_board_operations(request: Request, authorization: str | None = H
                 status_code=409,
                 content={"detail": "O quadro mudou no servidor desde a última sincronização.", "state": snapshot()}
             )
-        pages = state.setdefault("pages", [])
+        pages = copy.deepcopy(state.setdefault("pages", []))
+        active_page_id = state.get("activePageId", "page_default")
         if not pages:
             pages.append({"id": "page_default", "name": "Meu quadro", "elements": [], "strokes": []})
-            state["activePageId"] = "page_default"
+            active_page_id = "page_default"
 
         def page_for(page_id):
             return next((item for item in pages if item.get("id") == page_id), None)
@@ -415,13 +416,13 @@ async def apply_board_operations(request: Request, authorization: str | None = H
                     if len(pages) <= 1:
                         raise ValueError("O quadro precisa ter pelo menos uma página.")
                     pages[:] = [page for page in pages if page.get("id") != page_id]
-                    if state.get("activePageId") == page_id:
-                        state["activePageId"] = pages[0]["id"]
+                    if active_page_id == page_id:
+                        active_page_id = pages[0]["id"]
                 elif kind == "active_page":
                     page_id = operation.get("pageId")
                     if page_for(page_id) is None:
                         raise ValueError("A página ativa não existe.")
-                    state["activePageId"] = page_id
+                    active_page_id = page_id
                 elif kind in {"element_upsert", "stroke_upsert"}:
                     page = page_for(operation.get("pageId"))
                     if page is None:
@@ -444,10 +445,12 @@ async def apply_board_operations(request: Request, authorization: str | None = H
                     page["strokes"] = []
                 else:
                     raise ValueError("Tipo de operação desconhecido.")
-            active = page_for(state.get("activePageId"))
+            active = page_for(active_page_id)
             if active is None:
                 active = pages[0]
-                state["activePageId"] = active["id"]
+                active_page_id = active["id"]
+            state["pages"] = pages
+            state["activePageId"] = active_page_id
             state["elements"] = copy.deepcopy(active.get("elements", []))
             state["strokes"] = copy.deepcopy(active.get("strokes", []))
             return changed()
