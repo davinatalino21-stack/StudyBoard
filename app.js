@@ -314,7 +314,7 @@
     { char: "=", maskAspect: 2.7, layoutAspect: .62, paths: [
       [[.12,.36],[.88,.36]],
       [[.12,.64],[.88,.64]]
-    ]}
+    ]},
     // Alternate everyday handwriting styles (single-line and simpler forms).
     { char: "1", maskAspect: .25, layoutAspect: .34, paths: [
       [[.5,.04],[.5,.96]]
