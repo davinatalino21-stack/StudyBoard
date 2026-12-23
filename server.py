@@ -404,7 +404,7 @@ routes = [
     Route("/api/board", put_board, methods=["PUT"]),
     Route("/", homepage, methods=["GET"]),
     Route("/{name:str}", asset, methods=["GET"]),
-    Mount("/mcp", app=mcp_asgi, name="mcp"),
+    Mount("/", app=mcp_asgi, name="mcp"),
 ]
 
 app = BearerAuthMiddleware(Starlette(routes=routes, lifespan=lifespan))
