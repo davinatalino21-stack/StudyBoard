@@ -12,7 +12,7 @@
   const history = { undo: [], redo: [] };
   const MAX_HISTORY = 60;
   let activePointer = null;
-  const mobileDrawMedia = window.matchMedia("(max-width: 780px) and (pointer: coarse)");
+  const mobileDrawMedia = window.matchMedia("(max-width: 960px) and (pointer: coarse)");
   let mobileDrawMode = mobileDrawMedia.matches;
   const touchPointers = new Map();
   let mobileGesture = null;
