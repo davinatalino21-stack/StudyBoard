@@ -299,20 +299,26 @@
       if (!response.ok) throw new Error(data.detail || "Não foi possível sincronizar.");
       lastRevision = Number(data.revision || 0);
       lastSyncedState = contentSnapshot(data);
-      pendingSnapshot = null;
       connected = true;
-      clearQueue();
+      if (dirtyDuringSync && pendingSnapshot) {
+        localPending = true;
+        writeQueue(pendingSnapshot);
+      } else {
+        pendingSnapshot = null;
+        localPending = false;
+        clearQueue();
+      }
       statusText("Sincronização conectada");
     } catch (_) {
       localPending = true;
-      pendingSnapshot = target;
-      writeQueue(target);
+      if (!dirtyDuringSync || !pendingSnapshot) pendingSnapshot = target;
+      writeQueue(pendingSnapshot);
       statusText("Offline — alterações guardadas neste dispositivo");
     } finally {
       syncing = false;
-      const retrySnapshot = dirtyDuringSync ? pendingSnapshot : null;
+      const retrySnapshot = dirtyDuringSync && connected && !conflictState ? pendingSnapshot : null;
       dirtyDuringSync = false;
-      if (retrySnapshot && !conflictState) {
+      if (retrySnapshot) {
         writeQueue(retrySnapshot);
         clearTimeout(pushTimer);
         pushTimer = setTimeout(() => pushLocal(retrySnapshot), 250);
