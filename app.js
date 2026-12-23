@@ -268,7 +268,7 @@
       }
       const link = document.createElement("a");
       link.className = "video-link";
-      link.href = element.url || "#";
+      link.href = youtubeId(element.url || "") ? element.url : "#";
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.textContent = element.url || "Link não informado";
@@ -694,7 +694,7 @@
   window.StudyBoard = Object.freeze({
     addText,
     addFormula,
-    addQuestion,
+    addQuestion: (question, answer = "", title) => addQuestion(question, answer, title),
     addVideo,
     clear: clearBoard,
     getState: () => clone({ elements: state.elements, strokes: state.strokes, view: state.view }),
