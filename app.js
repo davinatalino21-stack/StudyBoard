@@ -12,7 +12,11 @@
   const history = { undo: [], redo: [] };
   const MAX_HISTORY = 60;
   let activePointer = null;
-  let currentTool = "select";
+  const mobileDrawMedia = window.matchMedia("(max-width: 780px) and (pointer: coarse)");
+  let mobileDrawMode = mobileDrawMedia.matches;
+  const touchPointers = new Map();
+  let mobileGesture = null;
+  let currentTool = mobileDrawMode ? "pen" : "select";
   let spacePressed = false;
   let saveTimer = null;
   let toastTimer = null;
@@ -397,6 +401,7 @@
     const card = document.createElement("article");
     card.className = `board-card ${element.type}-card${state.selectedId === element.id ? " selected" : ""}`;
     card.dataset.id = element.id;
+    card.dataset.renderSignature = cardRenderSignature(element);
     card.style.left = element.x + "px";
     card.style.top = element.y + "px";
     if (Number.isFinite(Number(element.width)) && Number(element.width) > 0) card.style.width = element.width + "px";
@@ -515,14 +520,73 @@
     return card;
   }
 
-  function renderElements() {
-    world.replaceChildren();
-    for (const element of state.elements) {
-      const card = createCardElement(element);
-      world.appendChild(card);
-      if (element.type === "formula" && window.MathJax?.typesetPromise) {
-        window.MathJax.typesetPromise([card]).catch(() => {});
+  function cardRenderSignature(element) {
+    if (element.type === "video") {
+      // Keep the iframe alive when unrelated board state changes.
+      return JSON.stringify({ type: "video", url: element.url || "" });
+    }
+    return JSON.stringify({
+      type: element.type,
+      content: element.content || "",
+      label: element.label || "",
+      title: element.title || "",
+      answer: element.answer || ""
+    });
+  }
+
+  function updateCardPresentation(card, element, index) {
+    card.className = `board-card ${element.type}-card${state.selectedId === element.id ? " selected" : ""}`;
+    card.style.left = element.x + "px";
+    card.style.top = element.y + "px";
+    card.style.zIndex = String(index + 1);
+    card.style.width = Number.isFinite(Number(element.width)) && Number(element.width) > 0
+      ? element.width + "px" : "";
+    card.style.height = element.type !== "video" && Number.isFinite(Number(element.height)) && Number(element.height) > 0
+      ? element.height + "px" : "";
+
+    if (element.type === "video") {
+      const iframe = card.querySelector("iframe");
+      if (iframe) iframe.title = element.title || "Vídeo do YouTube";
+      const link = card.querySelector(".video-link");
+      if (link) {
+        link.href = youtubeId(element.url || "") ? element.url : "#";
+        link.textContent = element.url || "Link não informado";
       }
+    }
+    card.dataset.renderSignature = cardRenderSignature(element);
+  }
+
+  function renderElements() {
+    const existing = new Map(
+      [...world.querySelectorAll(".board-card")].map(card => [card.dataset.id, card])
+    );
+    const retained = new Set();
+
+    state.elements.forEach((element, index) => {
+      const signature = cardRenderSignature(element);
+      let card = existing.get(element.id);
+
+      if (!card || card.dataset.renderSignature !== signature) {
+        const replacement = createCardElement(element);
+        replacement.dataset.renderSignature = signature;
+        if (card) {
+          card.replaceWith(replacement);
+        } else {
+          world.appendChild(replacement);
+        }
+        card = replacement;
+        if (element.type === "formula" && window.MathJax?.typesetPromise) {
+          window.MathJax.typesetPromise([card]).catch(() => {});
+        }
+      }
+      updateCardPresentation(card, element, index);
+      retained.add(element.id);
+    });
+
+    // Only cards actually removed from the board are detached. Existing video
+    // iframes are never replaced by a redraw of unrelated content.
+    for (const [id, card] of existing) {
+      if (!retained.has(id)) card.remove();
     }
   }
 
@@ -726,7 +790,124 @@
     saveWorkspace();
   }
 
+  function touchMetrics() {
+    const points = [...touchPointers.values()].slice(0, 2);
+    if (points.length < 2) return null;
+    const dx = points[1].x - points[0].x;
+    const dy = points[1].y - points[0].y;
+    return {
+      x: (points[0].x + points[1].x) / 2,
+      y: (points[0].y + points[1].y) / 2,
+      distance: Math.max(1, Math.hypot(dx, dy))
+    };
+  }
+
+  function resetMobileGestureBaseline() {
+    const metrics = touchMetrics();
+    if (!metrics) {
+      mobileGesture = null;
+      return;
+    }
+    const rect = viewport.getBoundingClientRect();
+    mobileGesture = {
+      distance: metrics.distance,
+      scale: state.view.scale,
+      worldX: (metrics.x - rect.left - state.view.x) / state.view.scale,
+      worldY: (metrics.y - rect.top - state.view.y) / state.view.scale
+    };
+  }
+
+  function updateMobileGesture() {
+    const metrics = touchMetrics();
+    if (!metrics || !mobileGesture) return;
+    const rect = viewport.getBoundingClientRect();
+    const scale = Math.max(.25, Math.min(2.5, mobileGesture.scale * metrics.distance / mobileGesture.distance));
+    state.view.scale = scale;
+    state.view.x = metrics.x - rect.left - mobileGesture.worldX * scale;
+    state.view.y = metrics.y - rect.top - mobileGesture.worldY * scale;
+    renderView();
+  }
+
+  function beginMobileTouchDraw(event) {
+    if (activePointer) finalizeActivePointer();
+    if (!autoCorrectionEnabled || !pendingCorrectionIds.length) pushHistory();
+    const point = screenToWorld(event.clientX, event.clientY);
+    const stroke = {
+      id: makeId(),
+      color: $("#penColor").value,
+      width: Math.max(4, Number($("#penSize").value) || 3),
+      points: [point]
+    };
+    state.strokes.push(stroke);
+    activePointer = { kind: "draw", strokeId: stroke.id, pointerId: event.pointerId };
+    document.body.classList.add("is-drawing");
+    renderStrokes();
+  }
+
+  function startMobileTouch(event) {
+    event.preventDefault();
+    touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    try { viewport.setPointerCapture(event.pointerId); } catch (_) {}
+
+    if (touchPointers.size === 1) {
+      beginMobileTouchDraw(event);
+    } else {
+      if (activePointer?.kind !== "touchGesture") {
+        if (activePointer) finalizeActivePointer();
+        activePointer = { kind: "touchGesture" };
+      }
+      resetMobileGestureBaseline();
+    }
+  }
+
+  function moveMobileTouch(event) {
+    if (!touchPointers.has(event.pointerId)) return;
+    touchPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (touchPointers.size >= 2) {
+      if (activePointer?.kind !== "touchGesture") {
+        if (activePointer) finalizeActivePointer();
+        activePointer = { kind: "touchGesture" };
+        resetMobileGestureBaseline();
+      }
+      updateMobileGesture();
+      event.preventDefault();
+      return;
+    }
+
+    if (activePointer?.kind === "draw" && activePointer.pointerId === event.pointerId) {
+      const stroke = state.strokes.find(item => item.id === activePointer.strokeId);
+      if (stroke) {
+        stroke.points.push(screenToWorld(event.clientX, event.clientY));
+        renderStrokes();
+      }
+    }
+    event.preventDefault();
+  }
+
+  function finalizeActivePointer() {
+    if (!activePointer) return;
+    const finished = activePointer;
+    const finishedStrokeId = finished.kind === "draw" ? finished.strokeId : null;
+    const changed = ["draw", "erase", "pan", "moveCard", "resizeCard"].includes(finished.kind);
+    activePointer = null;
+    document.body.classList.remove("is-drawing", "is-panning");
+    if (changed) {
+      // This deliberately avoids rebuilding cards: rebuilding a YouTube iframe
+      // resets playback even when the actual video was not edited.
+      if (finished.kind === "pan") renderView();
+      if (finished.kind === "draw" || finished.kind === "erase") renderStrokes();
+      updateEmptyHint();
+      saveWorkspace();
+      if (finishedStrokeId) scheduleAutoCorrection(finishedStrokeId);
+    }
+  }
+
   function startPointer(event) {
+    if (mobileDrawMode && event.pointerType === "touch") {
+      startMobileTouch(event);
+      return;
+    }
     if (event.button !== undefined && event.button !== 0 && event.button !== 1) return;
     const card = event.target.closest(".board-card");
     const resizeHandle = event.target.closest(".resize-handle");
@@ -741,6 +922,7 @@
       state.selectedId = id;
       activePointer = {
         kind: "resizeCard",
+        pointerId: event.pointerId,
         id,
         clientX: event.clientX,
         clientY: event.clientY,
@@ -758,7 +940,7 @@
       if (!autoCorrectionEnabled || !pendingCorrectionIds.length) pushHistory();
       const stroke = { id: makeId(), color: $("#penColor").value, width: Number($("#penSize").value), points: [worldPoint] };
       state.strokes.push(stroke);
-      activePointer = { kind: "draw", strokeId: stroke.id };
+      activePointer = { kind: "draw", pointerId: event.pointerId, strokeId: stroke.id };
       document.body.classList.add("is-drawing");
       renderStrokes();
       viewport.setPointerCapture?.(event.pointerId);
@@ -767,7 +949,7 @@
     }
 
     if (currentTool === "eraser" && !action) {
-      activePointer = { kind: "erase", erasedSomething: false };
+      activePointer = { kind: "erase", pointerId: event.pointerId, erasedSomething: false };
       deleteStrokeAt(worldPoint);
       viewport.setPointerCapture?.(event.pointerId);
       event.preventDefault();
@@ -775,7 +957,7 @@
     }
 
     if (spacePressed || currentTool === "hand" || event.button === 1) {
-      activePointer = { kind: "pan", clientX: event.clientX, clientY: event.clientY, originX: state.view.x, originY: state.view.y };
+      activePointer = { kind: "pan", pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, originX: state.view.x, originY: state.view.y };
       document.body.classList.add("is-panning");
       viewport.setPointerCapture?.(event.pointerId);
       event.preventDefault();
@@ -787,7 +969,7 @@
       pushHistory();
       state.selectedId = id;
       const item = state.elements.find(element => element.id === id);
-      activePointer = { kind: "moveCard", id, clientX: event.clientX, clientY: event.clientY, originX: item.x, originY: item.y };
+      activePointer = { kind: "moveCard", pointerId: event.pointerId, id, clientX: event.clientX, clientY: event.clientY, originX: item.x, originY: item.y };
       renderElements();
       viewport.setPointerCapture?.(event.pointerId);
       event.preventDefault();
@@ -801,9 +983,15 @@
   }
 
   function movePointer(event) {
-    if (!activePointer) {
-      const point = screenToWorld(event.clientX, event.clientY);
-      $("#coordinateLabel").textContent = `x: ${Math.round(point.x)} · y: ${Math.round(point.y)}`;
+    if (mobileDrawMode && (event.pointerType === "touch" || touchPointers.has(event.pointerId))) {
+      moveMobileTouch(event);
+      return;
+    }
+    if (!activePointer || (activePointer.pointerId != null && event.pointerId !== activePointer.pointerId)) {
+      if (!activePointer) {
+        const point = screenToWorld(event.clientX, event.clientY);
+        $("#coordinateLabel").textContent = `x: ${Math.round(point.x)} · y: ${Math.round(point.y)}`;
+      }
       return;
     }
     const point = screenToWorld(event.clientX, event.clientY);
@@ -849,22 +1037,33 @@
     event.preventDefault();
   }
 
-  function endPointer() {
-    if (!activePointer) return;
-    const finishedKind = activePointer.kind;
-    const finishedStrokeId = finishedKind === "draw" ? activePointer.strokeId : null;
-    const changed = ["draw", "erase", "pan", "moveCard", "resizeCard"].includes(finishedKind);
-    activePointer = null;
-    document.body.classList.remove("is-drawing", "is-panning");
-    if (changed) {
-      // Keep existing card DOM (especially YouTube iframes) alive after drawing.
-      // Each interaction already updates only the layer/card it affects.
-      if (finishedKind === "pan") renderView();
-      if (finishedKind === "draw" || finishedKind === "erase") renderStrokes();
-      updateEmptyHint();
-      saveWorkspace();
-      if (finishedStrokeId) scheduleAutoCorrection(finishedStrokeId);
+  function endPointer(event) {
+    if (mobileDrawMode && (event?.pointerType === "touch" || touchPointers.has(event?.pointerId))) {
+      const wasGesture = activePointer?.kind === "touchGesture";
+      const wasDraw = activePointer?.kind === "draw" && activePointer.pointerId === event.pointerId;
+      touchPointers.delete(event.pointerId);
+
+      if (wasGesture) {
+        if (touchPointers.size >= 2) {
+          resetMobileGestureBaseline();
+        } else if (touchPointers.size === 0) {
+          activePointer = null;
+          mobileGesture = null;
+          document.body.classList.remove("is-drawing", "is-panning");
+          saveWorkspace();
+        } else {
+          // Do not turn the remaining finger into an accidental new stroke.
+          mobileGesture = null;
+        }
+        return;
+      }
+      if (wasDraw) finalizeActivePointer();
+      return;
     }
+
+    if (!activePointer) return;
+    if (activePointer.pointerId != null && event?.pointerId != null && event.pointerId !== activePointer.pointerId) return;
+    finalizeActivePointer();
   }
 
   function downloadText(filename, content, mime = "text/plain;charset=utf-8") {
@@ -979,6 +1178,17 @@
     if (event.code === "Space") { spacePressed = false; if (activePointer?.kind === "pan") endPointer(); }
   });
   window.addEventListener("resize", renderView);
+  document.body.classList.toggle("mobile-draw-mode", mobileDrawMode);
+  setTool(mobileDrawMode ? "pen" : "select");
+  mobileDrawMedia.addEventListener("change", () => {
+    mobileDrawMode = mobileDrawMedia.matches;
+    document.body.classList.toggle("mobile-draw-mode", mobileDrawMode);
+    touchPointers.clear();
+    mobileGesture = null;
+    activePointer = null;
+    setTool(mobileDrawMode ? "pen" : "select");
+    window.requestAnimationFrame(renderView);
+  });
 
   // Public page API: the future MCP bridge can call these methods after
   // the page is served through an authenticated StudyBoard integration.
