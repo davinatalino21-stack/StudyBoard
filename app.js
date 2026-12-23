@@ -585,7 +585,12 @@
     const targetAspect = maskAspectRatio(targetMask);
     const bestByCharacter = new Map();
 
+    const horizontalSymbolCandidate = targetAspect > 2.1;
+    const narrowVerticalCandidate = targetAspect < .25;
+
     for (const template of GLYPH_TEMPLATES) {
+      if (horizontalSymbolCandidate && !["−", "="].includes(template.char)) continue;
+      if (narrowVerticalCandidate && template.char !== "1") continue;
       if (!template.mask) {
         template.mask = buildMask(null, template.paths, template.maskAspect);
         if (template.mask) {
@@ -708,7 +713,7 @@
       pendingCorrectionIds = [];
       autoCorrectionTimer = null;
       applyAutoCorrection(batch);
-    }, 2100);
+    }, 2600);
   }
 
   function scheduleAutoCorrectionRetry() {
