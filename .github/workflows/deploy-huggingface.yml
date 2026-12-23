@@ -21,7 +21,7 @@ jobs:
       - name: Install Hugging Face Hub
         run: pip install --upgrade huggingface_hub
       - name: Validate backend syntax
-        run: python -m py_compile backend/app.py
+        run: python -m py_compile backend/app.py backend/oauth.py
       - name: Upload backend to Hugging Face Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
