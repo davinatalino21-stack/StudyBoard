@@ -97,9 +97,9 @@
     toastTimer = setTimeout(() => toast.classList.remove("visible"), 2300);
   }
 
-  function saveWorkspace() {
+  function saveWorkspace(options = {}) {
     clearTimeout(saveTimer);
-    const broadcast = !applyingRemote;
+    const broadcast = options.broadcast !== false && !applyingRemote;
     $("#saveStatus").textContent = "Salvando…";
     saveTimer = setTimeout(() => {
       try {
@@ -115,7 +115,7 @@
         $("#saveStatus").textContent = "Quadro salvo neste dispositivo";
         if (broadcast) {
           window.dispatchEvent(new CustomEvent("studyboard:local-change", {
-            detail: clone({ elements: state.elements, strokes: state.strokes, view: state.view })
+            detail: clone({ elements: state.elements, strokes: state.strokes })
           }));
         }
       } catch (error) {
@@ -894,7 +894,7 @@
     state.view.x = px - worldX * after;
     state.view.y = py - worldY * after;
     renderView();
-    saveWorkspace();
+    saveWorkspace({ broadcast: false });
   }
 
   function touchMetrics() {
@@ -1058,7 +1058,7 @@
       if (finished.kind === "pan") renderView();
       if (finished.kind === "draw" || finished.kind === "erase") renderStrokes();
       updateEmptyHint();
-      saveWorkspace();
+      saveWorkspace({ broadcast: finished.kind !== "pan" });
       if (finishedStrokeId && options.scheduleAI !== false) scheduleAutoCorrection(finishedStrokeId);
     }
   }
@@ -1231,7 +1231,7 @@
           activePointer = null;
           mobileGesture = null;
           document.body.classList.remove("is-drawing", "is-panning");
-          saveWorkspace();
+          saveWorkspace({ broadcast: false });
         } else {
           // Do not turn the remaining finger into an accidental new stroke.
           mobileGesture = null;
@@ -1408,9 +1408,7 @@
       try {
         state.elements = clone(remoteState.elements);
         state.strokes = clone(remoteState.strokes);
-        state.view = remoteState.view && Number.isFinite(remoteState.view.scale)
-          ? clone(remoteState.view)
-          : { ...DEFAULT_VIEW };
+        // The viewport is device-local: remote sync must never move this device's camera.
         state.selectedId = null;
         renderAll();
         saveWorkspace();
