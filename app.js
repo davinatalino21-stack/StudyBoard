@@ -72,8 +72,6 @@
   function snapshot() {
     syncActivePageRecord();
     return JSON.stringify({
-      elements: state.elements,
-      strokes: state.strokes,
       view: state.view,
       selectedId: state.selectedId,
       selectedIds: state.selectedIds,
