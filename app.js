@@ -673,12 +673,14 @@
     for (const glyph of recognized) {
       glyph.strokes.forEach(stroke => replaceIds.add(stroke.id));
       const width = commonHeight * glyph.template.layoutAspect;
-      const x = allRecognized
-        ? cursorX
-        : (glyph.bounds.minX + glyph.bounds.maxX) / 2 - width / 2;
-      const y = baseline - commonHeight;
+      const singleGlyph = glyphs.length === 1;
+      const centerX = (glyph.bounds.minX + glyph.bounds.maxX) / 2;
+      const centerY = (glyph.bounds.minY + glyph.bounds.maxY) / 2;
+      const x = singleGlyph || !allRecognized ? centerX - width / 2 : cursorX;
+      const isStandaloneHorizontal = singleGlyph && ["−", "="].includes(glyph.template.char);
+      const y = isStandaloneHorizontal ? centerY - commonHeight / 2 : baseline - commonHeight;
       replacement.push(...createCorrectedGlyphStrokes(glyph, x, y, commonHeight));
-      if (allRecognized) cursorX += width + gap;
+      if (allRecognized && !singleGlyph) cursorX += width + gap;
     }
 
     return replacement.length ? { replaceIds, strokes: replacement } : null;
