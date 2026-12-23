@@ -222,17 +222,9 @@ body.is-drawing, body.is-drawing * { cursor: crosshair !important; }
   backdrop-filter: blur(8px);
 }
 .focus-float-btn:hover { background: #f1f4ff; color: var(--accent); }
+/* O modo foco recolhe somente as duas barras solicitadas. */
 body.focus-mode .topbar,
-body.focus-mode .side-panel,
-body.focus-mode .board-heading,
-body.focus-mode .board-footer { display: none !important; }
-body.focus-mode .workspace { min-height: 0; }
-body.focus-mode .board-area { padding: 0; }
-body.focus-mode .board-viewport {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
+body.focus-mode .side-panel { display: none !important; }
 body.focus-mode .focus-float-btn { display: grid; }
 @media (max-width: 780px) {
   body.focus-mode .tool-rail { width: 51px; flex-basis: 51px; }
