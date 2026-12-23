@@ -1829,6 +1829,8 @@
     state.elements = [];
     state.strokes = [];
     state.selectedId = null;
+    state.selectedIds = [];
+    updateSelectionToolbar();
     renderAll();
     saveWorkspace();
     showToast("Quadro limpo.");
@@ -1999,7 +2001,8 @@
       }
     },
     setTool,
-    version: "0.1.0"
+    isInteracting: () => Boolean(activePointer || pendingAIReplacement),
+    version: "0.2.0"
   });
 
   loadWorkspace();
