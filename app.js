@@ -385,10 +385,11 @@
     if (!entries.length) return [];
     // Estimate one glyph's scale from the strokes themselves, not the entire
     // expression canvas. This keeps characters on separate lines apart.
-    const strokeScale = median(entries.map(item =>
+    const strokeScales = entries.map(item =>
       Math.max(item.bounds.height, item.bounds.width * .35)
-    ));
-    const referenceHeight = Math.max(18, strokeScale || 18);
+    ).sort((a, b) => a - b);
+    const upperScale = strokeScales[Math.floor((strokeScales.length - 1) * .75)] || 18;
+    const referenceHeight = Math.max(18, upperScale);
     const maxXGap = Math.max(7, referenceHeight * .17);
     const maxYGap = Math.max(8, referenceHeight * 1.15);
     const parents = entries.map((_, index) => index);
