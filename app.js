@@ -7,7 +7,10 @@
     elements: [],
     strokes: [],
     view: { ...DEFAULT_VIEW },
-    selectedId: null
+    selectedId: null,
+    selectedIds: [],
+    pages: [],
+    activePageId: "page_default"
   };
   const history = { undo: [], redo: [] };
   const MAX_HISTORY = 60;
@@ -33,13 +36,49 @@
   const escapeText = (value) => String(value ?? "");
   const makeId = () => "sb_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
   const clone = (value) => JSON.parse(JSON.stringify(value));
+  let clipboardElements = [];
+  let pendingAIReplacement = null;
+
+  function ensurePages() {
+    if (!Array.isArray(state.pages) || !state.pages.length) {
+      state.pages = [{ id: "page_default", name: "Meu quadro", elements: clone(state.elements), strokes: clone(state.strokes) }];
+      state.activePageId = "page_default";
+    }
+    if (!state.pages.some(page => page.id === state.activePageId)) state.activePageId = state.pages[0].id;
+  }
+
+  function syncActivePageRecord() {
+    ensurePages();
+    const page = state.pages.find(item => item.id === state.activePageId);
+    if (page) {
+      page.elements = clone(state.elements);
+      page.strokes = clone(state.strokes);
+    }
+  }
+
+  function loadActivePage() {
+    ensurePages();
+    const page = state.pages.find(item => item.id === state.activePageId) || state.pages[0];
+    state.activePageId = page.id;
+    state.elements = clone(Array.isArray(page.elements) ? page.elements : []);
+    state.strokes = clone(Array.isArray(page.strokes) ? page.strokes : []);
+  }
+
+  function currentPage() {
+    ensurePages();
+    return state.pages.find(item => item.id === state.activePageId) || state.pages[0];
+  }
 
   function snapshot() {
+    syncActivePageRecord();
     return JSON.stringify({
       elements: state.elements,
       strokes: state.strokes,
       view: state.view,
-      selectedId: state.selectedId
+      selectedId: state.selectedId,
+      selectedIds: state.selectedIds,
+      pages: state.pages,
+      activePageId: state.activePageId
     });
   }
 
@@ -53,10 +92,18 @@
   function restoreSnapshot(serialized) {
     try {
       const data = JSON.parse(serialized);
-      state.elements = Array.isArray(data.elements) ? data.elements : [];
-      state.strokes = Array.isArray(data.strokes) ? data.strokes : [];
+      state.pages = Array.isArray(data.pages) ? data.pages : [];
+      state.activePageId = data.activePageId || "page_default";
+      if (state.pages.length) loadActivePage();
+      else {
+        state.elements = Array.isArray(data.elements) ? data.elements : [];
+        state.strokes = Array.isArray(data.strokes) ? data.strokes : [];
+        state.pages = [{ id: "page_default", name: "Meu quadro", elements: clone(state.elements), strokes: clone(state.strokes) }];
+        state.activePageId = "page_default";
+      }
       state.view = data.view && Number.isFinite(data.view.scale) ? data.view : { ...DEFAULT_VIEW };
       state.selectedId = data.selectedId || null;
+      state.selectedIds = Array.isArray(data.selectedIds) ? data.selectedIds : (state.selectedId ? [state.selectedId] : []);
       renderAll();
       saveWorkspace();
     } catch (error) {
@@ -98,6 +145,7 @@
   }
 
   function saveWorkspace(options = {}) {
+    syncActivePageRecord();
     clearTimeout(saveTimer);
     const broadcast = options.broadcast !== false && !applyingRemote;
     $("#saveStatus").textContent = "Salvando…";
@@ -109,13 +157,15 @@
           savedAt: new Date().toISOString(),
           elements: state.elements,
           strokes: state.strokes,
-          view: state.view
+          view: state.view,
+          pages: state.pages,
+          activePageId: state.activePageId
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         $("#saveStatus").textContent = "Quadro salvo neste dispositivo";
         if (broadcast) {
           window.dispatchEvent(new CustomEvent("studyboard:local-change", {
-            detail: clone({ elements: state.elements, strokes: state.strokes })
+            detail: clone({ elements: state.elements, strokes: state.strokes, pages: state.pages, activePageId: state.activePageId })
           }));
         }
       } catch (error) {
@@ -131,8 +181,15 @@
       if (!raw) return;
       const data = JSON.parse(raw);
       if (data.app !== "StudyBoard") return;
-      state.elements = Array.isArray(data.elements) ? data.elements : [];
-      state.strokes = Array.isArray(data.strokes) ? data.strokes : [];
+      state.pages = Array.isArray(data.pages) ? data.pages : [];
+      state.activePageId = data.activePageId || "page_default";
+      if (state.pages.length) loadActivePage();
+      else {
+        state.elements = Array.isArray(data.elements) ? data.elements : [];
+        state.strokes = Array.isArray(data.strokes) ? data.strokes : [];
+        state.pages = [{ id: "page_default", name: "Meu quadro", elements: clone(state.elements), strokes: clone(state.strokes) }];
+        state.activePageId = "page_default";
+      }
       state.view = data.view && Number.isFinite(data.view.scale) ? data.view : { ...DEFAULT_VIEW };
     } catch (error) {
       showToast("O salvamento anterior não pôde ser carregado.");
@@ -293,10 +350,52 @@
   async function correctSelectedStrokes() {
     const ids = [...selectedStrokeIds];
     if (!ids.length || aiRecognitionInProgress) return;
-    const succeeded = await applyAutoCorrection(ids, { manual: true, recordHistory: true });
-    if (succeeded) {
+    await applyAutoCorrection(ids, { manual: true, recordHistory: true });
+  }
+
+  async function renderAIPreview() {
+    const latex = $("#aiPreviewLatex").value.trim();
+    const preview = $("#aiPreviewRender");
+    if (!latex) { preview.textContent = "Digite uma fórmula para visualizar."; return; }
+    if (window.MathJax?.typesetClear) window.MathJax.typesetClear([preview]);
+    preview.textContent = `\\[ ${latex} \\]`;
+    try { if (window.MathJax?.typesetPromise) await window.MathJax.typesetPromise([preview]); } catch (_) {}
+  }
+
+  function rejectAIReplacement() {
+    pendingAIReplacement = null;
+    if ($("#aiPreviewDialog").open) $("#aiPreviewDialog").close();
+    showToast("A escrita original foi mantida.");
+  }
+
+  async function acceptAIReplacement() {
+    const pending = pendingAIReplacement;
+    const latex = $("#aiPreviewLatex").value.trim();
+    if (!pending || !latex) { showToast("A fórmula não pode ficar vazia."); return; }
+    const ids = new Set(pending.ids);
+    if (!pending.original.every(stroke => state.strokes.some(item => item.id === stroke.id))) {
+      rejectAIReplacement();
+      showToast("A escrita mudou durante a prévia. Faça o reconhecimento novamente.");
+      return;
+    }
+    try {
+      const vector = await createMathVector(latex, expressionBounds(pending.original), pending.original[0]?.color);
+      pushHistory();
+      const firstIndex = Math.min(...state.strokes.map((stroke, index) => ids.has(stroke.id) ? index : Infinity));
+      state.strokes = state.strokes.filter(stroke => !ids.has(stroke.id));
+      state.strokes.splice(Math.min(firstIndex, state.strokes.length), 0, vector);
+      ids.forEach(id => selectedStrokeIds.delete(id));
+      pendingAIReplacement = null;
+      if ($("#aiPreviewDialog").open) $("#aiPreviewDialog").close();
+      renderStrokes();
+      updateMobileSelectionControls();
+      updateEmptyHint();
+      saveWorkspace();
       clearMobileSelection();
       setTool(mobileDrawMode ? "pen" : "select");
+      showToast("Fórmula aplicada. Ctrl+Z restaura a escrita original.");
+    } catch (error) {
+      showToast(error?.message || "Não foi possível aplicar essa fórmula.");
     }
   }
 
@@ -403,17 +502,12 @@
       if (!result || typeof result.latex !== "string" || !result.latex.trim() || result.stop_reason !== "eos") throw new Error("Não consegui reconhecer a expressão completa. A escrita original foi preservada.");
       if (!original.every(stroke => state.strokes.some(item => item.id === stroke.id)) || (!autoCorrectionEnabled && !manual)) return false;
       const vector = await createMathVector(result.latex, bounds, original[0]?.color);
-      if (options.recordHistory) pushHistory();
-      const firstIndex = Math.min(...state.strokes.map((stroke, index) => ids.has(stroke.id) ? index : Infinity));
-      state.strokes = state.strokes.filter(stroke => !ids.has(stroke.id));
-      state.strokes.splice(Math.min(firstIndex, state.strokes.length), 0, vector);
-      ids.forEach(id => selectedStrokeIds.delete(id));
-      renderStrokes();
-      updateMobileSelectionControls();
-      updateEmptyHint();
-      saveWorkspace();
-      showToast("Expressão reconhecida pela IA. Ctrl+Z restaura a escrita original.");
-      return true;
+      pendingAIReplacement = { ids: [...ids], original: clone(original), vector };
+      $("#aiPreviewLatex").value = result.latex;
+      await renderAIPreview();
+      $("#aiPreviewDialog").showModal();
+      showToast("Revise a fórmula antes de substituir a escrita.");
+      return "preview";
     } catch (error) {
       console.warn("[StudyBoard AI]", error);
       showToast(error?.message || "Falha no reconhecimento. A escrita original foi preservada.");
@@ -450,7 +544,7 @@
 
   function createCardElement(element) {
     const card = document.createElement("article");
-    card.className = `board-card ${element.type}-card${state.selectedId === element.id ? " selected" : ""}`;
+    card.className = `board-card ${element.type}-card${state.selectedId === element.id || state.selectedIds.includes(element.id) ? " selected" : ""}`;
     card.dataset.id = element.id;
     card.dataset.renderSignature = cardRenderSignature(element);
     card.style.left = element.x + "px";
@@ -462,7 +556,7 @@
     header.className = "card-header";
     const kind = document.createElement("span");
     kind.className = "card-kind";
-    kind.textContent = ({ text: "Anotação", formula: "Fórmula", question: "Questão", video: "Vídeo" })[element.type] || "Bloco";
+    kind.textContent = ({ text: "Anotação", formula: "Fórmula", question: "Questão", video: "Vídeo", document: "Documento" })[element.type] || "Bloco";
     header.appendChild(kind);
 
     const actions = document.createElement("div");
@@ -529,6 +623,25 @@
       });
       body.append(title, prompt, answer, reveal);
       card.appendChild(body);
+    } else if (element.type === "document") {
+      const preview = document.createElement("div");
+      preview.className = "document-preview";
+      if (element.fileType === "image") {
+        const image = document.createElement("img");
+        image.src = element.dataUrl || "";
+        image.alt = element.fileName || "Imagem importada";
+        preview.appendChild(image);
+      } else {
+        const frame = document.createElement("iframe");
+        frame.src = element.dataUrl || "";
+        frame.title = element.fileName || "Documento PDF";
+        frame.loading = "lazy";
+        preview.appendChild(frame);
+      }
+      const caption = document.createElement("div");
+      caption.className = "document-caption";
+      caption.textContent = element.fileName || "Documento";
+      card.append(preview, caption);
     } else if (element.type === "video") {
       const frame = document.createElement("div");
       frame.className = "video-frame";
@@ -581,14 +694,19 @@
       content: element.content || "",
       label: element.label || "",
       title: element.title || "",
-      answer: element.answer || ""
+      answer: element.answer || "",
+      fileName: element.fileName || "",
+      fileType: element.fileType || "",
+      dataUrlPrefix: element.type === "document" ? (element.dataUrl || "").slice(0, 90) : ""
     });
   }
 
   function updateCardPresentation(card, element, index) {
-    card.className = `board-card ${element.type}-card${state.selectedId === element.id ? " selected" : ""}`;
+    card.className = `board-card ${element.type}-card${state.selectedId === element.id || state.selectedIds.includes(element.id) ? " selected" : ""}`;
     card.style.left = element.x + "px";
     card.style.top = element.y + "px";
+    card.style.transform = element.rotation ? `rotate(${Number(element.rotation)}deg)` : "";
+    card.style.transformOrigin = "center center";
     card.style.zIndex = String(index + 1);
     card.style.width = Number.isFinite(Number(element.width)) && Number(element.width) > 0
       ? element.width + "px" : "";
@@ -648,6 +766,8 @@
     $("#emptyHint").classList.toggle("hidden", state.elements.length > 0 || state.strokes.length > 0);
     $("#elementCount").textContent = `${state.elements.length} elemento${state.elements.length === 1 ? "" : "s"}`;
     updateHistoryButtons();
+    updateSelectionToolbar();
+    renderPageControls();
   }
 
   function addElement(type, content, extra = {}) {
@@ -663,6 +783,7 @@
     pushHistory();
     state.elements.push(element);
     state.selectedId = element.id;
+    state.selectedIds = [element.id];
     renderAll();
     saveWorkspace();
     showToast(({ text: "Anotação adicionada", formula: "Fórmula adicionada", question: "Questão adicionada", video: "Vídeo adicionado" })[type] || "Bloco adicionado");
@@ -729,6 +850,59 @@
     if (type === "video") addVideo();
   }
 
+  async function importDocument(file) {
+    if (!file) return;
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf && !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      showToast("Escolha um PDF, PNG, JPG ou WebP.");
+      return;
+    }
+    if (isPdf && file.size > 1500000) {
+      showToast("Este PDF é grande demais para sincronizar. O limite atual é 1,5 MB.");
+      return;
+    }
+    try {
+      let blob = file;
+      if (!isPdf) {
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Não foi possível preparar a imagem.");
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        blob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("Falha ao compactar a imagem.")), "image/jpeg", .78));
+        bitmap.close?.();
+        if (blob.size > 1500000) throw new Error("A imagem ainda está grande demais. Reduza a resolução e tente novamente.");
+      }
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Não foi possível ler o arquivo."));
+        reader.readAsDataURL(blob);
+      });
+      const center = viewportCenter();
+      const width = isPdf ? 620 : 520;
+      const height = isPdf ? 760 : 440;
+      pushHistory();
+      const element = {
+        id: makeId(), type: "document", fileType: isPdf ? "pdf" : "image",
+        fileName: file.name, dataUrl,
+        x: Math.round(center.x - width / 2), y: Math.round(center.y - height / 2),
+        width, height
+      };
+      state.elements.push(element);
+      state.selectedId = element.id;
+      state.selectedIds = [element.id];
+      renderAll();
+      saveWorkspace();
+      showToast(isPdf ? "PDF importado. Desenhe por cima para anotar." : "Imagem importada. Desenhe por cima para anotar.");
+    } catch (error) {
+      showToast(error?.message || "Não foi possível importar esse arquivo.");
+    }
+  }
+
   function editElement(id) {
     const element = state.elements.find(item => item.id === id);
     if (!element) return;
@@ -765,6 +939,7 @@
     if (!state.elements.some(item => item.id === id)) return;
     pushHistory();
     state.elements = state.elements.filter(item => item.id !== id);
+    state.selectedIds = state.selectedIds.filter(itemId => itemId !== id);
     if (state.selectedId === id) state.selectedId = null;
     renderAll();
     saveWorkspace();
@@ -1247,6 +1422,146 @@
     finalizeActivePointer();
   }
 
+  function renderPageControls() {
+    const button = $("#pagesBtn");
+    if (!button) return;
+    const page = currentPage();
+    button.textContent = page.name.length > 18 ? page.name.slice(0, 16) + "…" : page.name;
+    button.title = `Páginas — atual: ${page.name}`;
+    const list = $("#pagesList");
+    if (!list) return;
+    list.replaceChildren();
+    for (const item of state.pages) {
+      const row = document.createElement("div");
+      row.className = "page-list-item" + (item.id === state.activePageId ? " active" : "");
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.className = "page-switch-button";
+      choose.textContent = item.name;
+      choose.addEventListener("click", () => {
+        switchPage(item.id);
+        if ($("#pagesDialog").open) $("#pagesDialog").close();
+      });
+      const count = document.createElement("small");
+      count.textContent = `${(item.elements || []).length} cartões · ${(item.strokes || []).length} traços`;
+      row.append(choose, count);
+      list.appendChild(row);
+    }
+  }
+
+  function openPagesDialog() {
+    renderPageControls();
+    $("#pagesDialog").showModal();
+  }
+
+  function switchPage(id) {
+    syncActivePageRecord();
+    const page = state.pages.find(item => item.id === id);
+    if (!page || id === state.activePageId) return;
+    pushHistory();
+    state.activePageId = id;
+    loadActivePage();
+    state.selectedId = null;
+    state.selectedIds = [];
+    selectedStrokeIds.clear();
+    renderAll();
+    saveWorkspace();
+    showToast(`Página aberta: ${page.name}`);
+  }
+
+  function createPage() {
+    const name = (window.prompt("Nome da nova página:", `Página ${state.pages.length + 1}`) || "").trim();
+    if (!name) return;
+    syncActivePageRecord();
+    pushHistory();
+    const page = { id: makeId(), name: name.slice(0, 50), elements: [], strokes: [] };
+    state.pages.push(page);
+    state.activePageId = page.id;
+    loadActivePage();
+    state.selectedId = null;
+    state.selectedIds = [];
+    renderAll();
+    saveWorkspace();
+    showToast("Nova página criada.");
+  }
+
+  function duplicateCurrentPage() {
+    syncActivePageRecord();
+    const source = currentPage();
+    const name = (window.prompt("Nome da cópia:", `${source.name} — cópia`) || "").trim();
+    if (!name) return;
+    pushHistory();
+    const copy = clone(source);
+    copy.id = makeId();
+    copy.name = name.slice(0, 50);
+    copy.elements = copy.elements.map(item => ({ ...item, id: makeId() }));
+    copy.strokes = copy.strokes.map(item => ({ ...item, id: makeId() }));
+    state.pages.push(copy);
+    state.activePageId = copy.id;
+    loadActivePage();
+    state.selectedId = null;
+    state.selectedIds = [];
+    renderAll();
+    saveWorkspace();
+    showToast("Página duplicada. O conteúdo original foi preservado.");
+  }
+
+  function renameCurrentPage() {
+    const page = currentPage();
+    const name = (window.prompt("Novo nome da página:", page.name) || "").trim();
+    if (!name) return;
+    pushHistory();
+    page.name = name.slice(0, 50);
+    renderPageControls();
+    saveWorkspace();
+  }
+
+  function deleteCurrentPage() {
+    if (state.pages.length <= 1) { showToast("O quadro precisa ter pelo menos uma página."); return; }
+    const page = currentPage();
+    if (!window.confirm(`Excluir a página "${page.name}" e todo o conteúdo dela?`)) return;
+    pushHistory();
+    state.pages = state.pages.filter(item => item.id !== page.id);
+    state.activePageId = state.pages[0].id;
+    loadActivePage();
+    state.selectedId = null;
+    state.selectedIds = [];
+    renderAll();
+    saveWorkspace();
+    showToast("Página excluída.");
+  }
+
+  function createTemplatePage(kind) {
+    const isMath = kind === "math";
+    const page = {
+      id: makeId(), name: isMath ? "Matemática — modelo" : "Resumo — modelo",
+      elements: isMath ? [
+        { id: makeId(), type: "text", x: 70, y: 50, width: 420, content: "ASSUNTO / OBJETIVO" },
+        { id: makeId(), type: "text", x: 70, y: 130, width: 420, content: "Conceito e explicação" },
+        { id: makeId(), type: "formula", x: 540, y: 130, width: 360, content: "x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}", label: "Fórmula principal" },
+        { id: makeId(), type: "text", x: 70, y: 300, width: 420, content: "Exemplo resolvido / observações" },
+        { id: makeId(), type: "text", x: 540, y: 350, width: 360, content: "Exercícios para praticar" }
+      ] : [
+        { id: makeId(), type: "text", x: 70, y: 50, width: 520, content: "TÍTULO DO TEMA" },
+        { id: makeId(), type: "text", x: 70, y: 130, width: 520, content: "Ideia central\n\nEscreva aqui a explicação principal." },
+        { id: makeId(), type: "text", x: 650, y: 130, width: 360, content: "Palavras-chave\n\n- Conceito 1\n- Conceito 2\n- Conceito 3" },
+        { id: makeId(), type: "text", x: 70, y: 340, width: 520, content: "Exemplos e aplicações" },
+        { id: makeId(), type: "text", x: 650, y: 340, width: 360, content: "Dúvidas / revisão" }
+      ],
+      strokes: []
+    };
+    syncActivePageRecord();
+    pushHistory();
+    state.pages.push(page);
+    state.activePageId = page.id;
+    loadActivePage();
+    state.selectedId = null;
+    state.selectedIds = [];
+    renderAll();
+    saveWorkspace();
+    showToast("Modelo criado como uma página independente.");
+  }
+
   function downloadText(filename, content, mime = "text/plain;charset=utf-8") {
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
@@ -1266,6 +1581,8 @@
       exportedAt: new Date().toISOString(),
       elements: state.elements,
       strokes: state.strokes,
+      pages: (syncActivePageRecord(), state.pages),
+      activePageId: state.activePageId,
       view: state.view
     };
     downloadText("meu-quadro.studyboard", JSON.stringify(payload, null, 2), "application/json");
@@ -1280,10 +1597,19 @@
         throw new Error("invalid file");
       }
       pushHistory();
-      state.elements = data.elements;
-      state.strokes = data.strokes;
+      if (Array.isArray(data.pages) && data.pages.length) {
+        state.pages = clone(data.pages);
+        state.activePageId = data.activePageId || state.pages[0].id;
+        loadActivePage();
+      } else {
+        state.elements = data.elements;
+        state.strokes = data.strokes;
+        state.pages = [{ id: "page_default", name: "Meu quadro", elements: clone(state.elements), strokes: clone(state.strokes) }];
+        state.activePageId = "page_default";
+      }
       state.view = data.view && Number.isFinite(data.view.scale) ? data.view : { ...DEFAULT_VIEW };
       state.selectedId = null;
+      state.selectedIds = [];
       renderAll();
       saveWorkspace();
       showToast("Quadro importado com sucesso.");
@@ -1399,17 +1725,25 @@
     addQuestion: (question, answer = "", title) => addQuestion(question, answer, title),
     addVideo,
     clear: clearBoard,
-    getState: () => clone({ elements: state.elements, strokes: state.strokes, view: state.view }),
+    getState: () => { syncActivePageRecord(); return clone({ elements: state.elements, strokes: state.strokes, view: state.view, pages: state.pages, activePageId: state.activePageId }); },
     replaceState: (remoteState) => {
       if (!remoteState || !Array.isArray(remoteState.elements) || !Array.isArray(remoteState.strokes)) {
         throw new Error("Estado remoto inválido.");
       }
       applyingRemote = true;
       try {
-        state.elements = clone(remoteState.elements);
-        state.strokes = clone(remoteState.strokes);
+        if (Array.isArray(remoteState.pages) && remoteState.pages.length) {
+          state.pages = clone(remoteState.pages);
+          state.activePageId = remoteState.activePageId || state.pages[0].id;
+          loadActivePage();
+        } else {
+          state.elements = clone(remoteState.elements);
+          state.strokes = clone(remoteState.strokes);
+          syncActivePageRecord();
+        }
         // The viewport is device-local: remote sync must never move this device's camera.
         state.selectedId = null;
+        state.selectedIds = [];
         renderAll();
         saveWorkspace();
       } finally {
