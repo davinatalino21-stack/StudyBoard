@@ -12,6 +12,7 @@
   let dirtyDuringSync = false;
   let localPending = false;
   let pendingSnapshot = null;
+  let preconnectSnapshot = null;
   let conflictState = null;
   let pollTimer = null;
   let pushTimer = null;
@@ -223,6 +224,10 @@
 
       const remote = await response.json();
       const local = contentSnapshot(window.StudyBoard.getState());
+      if (preconnectSnapshot) {
+        writeQueue(preconnectSnapshot);
+        preconnectSnapshot = null;
+      }
       const queue = readQueue();
       lastRevision = Number(remote.revision || 0);
       lastSyncedState = contentSnapshot(remote);
@@ -257,6 +262,22 @@
         }
       }
       connected = true;
+      if (preconnectSnapshot) {
+        const latestLocal = preconnectSnapshot;
+        preconnectSnapshot = null;
+        if (conflictState) {
+          conflictState.local = latestLocal;
+          pendingSnapshot = latestLocal;
+          writeQueue(latestLocal);
+        } else if (!sameValue(latestLocal, lastSyncedState)) {
+          pendingSnapshot = latestLocal;
+          localPending = true;
+          writeQueue(latestLocal);
+          await pushLocal(latestLocal);
+        } else {
+          clearQueue();
+        }
+      }
       if (!conflictState) statusText("Sincronização conectada");
       clearInterval(pollTimer);
       pollTimer = setInterval(pollRemote, 2500);
@@ -372,8 +393,14 @@
   }
 
   window.addEventListener("studyboard:local-change", (event) => {
-    if (!connected || conflictState) return;
-    schedulePush(event.detail || window.StudyBoard.getState());
+    if (conflictState) return;
+    const snapshot = contentSnapshot(event.detail || window.StudyBoard.getState());
+    if (!connected) {
+      preconnectSnapshot = snapshot;
+      writeQueue(snapshot);
+      return;
+    }
+    schedulePush(snapshot);
   });
 
   window.addEventListener("online", () => {
