@@ -17,6 +17,7 @@
   let saveTimer = null;
   let toastTimer = null;
   let lastPointerWorld = null;
+  let applyingRemote = false;
 
   const $ = (selector) => document.querySelector(selector);
   const viewport = $("#boardViewport");
@@ -89,6 +90,7 @@
 
   function saveWorkspace() {
     clearTimeout(saveTimer);
+    const broadcast = !applyingRemote;
     $("#saveStatus").textContent = "Salvando…";
     saveTimer = setTimeout(() => {
       try {
@@ -102,6 +104,11 @@
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         $("#saveStatus").textContent = "Quadro salvo neste dispositivo";
+        if (broadcast) {
+          window.dispatchEvent(new CustomEvent("studyboard:local-change", {
+            detail: clone({ elements: state.elements, strokes: state.strokes, view: state.view })
+          }));
+        }
       } catch (error) {
         $("#saveStatus").textContent = "Não foi possível salvar";
         showToast("O armazenamento do navegador está cheio ou indisponível.");
@@ -698,6 +705,24 @@
     addVideo,
     clear: clearBoard,
     getState: () => clone({ elements: state.elements, strokes: state.strokes, view: state.view }),
+    replaceState: (remoteState) => {
+      if (!remoteState || !Array.isArray(remoteState.elements) || !Array.isArray(remoteState.strokes)) {
+        throw new Error("Estado remoto inválido.");
+      }
+      applyingRemote = true;
+      try {
+        state.elements = clone(remoteState.elements);
+        state.strokes = clone(remoteState.strokes);
+        state.view = remoteState.view && Number.isFinite(remoteState.view.scale)
+          ? clone(remoteState.view)
+          : { ...DEFAULT_VIEW };
+        state.selectedId = null;
+        renderAll();
+        saveWorkspace();
+      } finally {
+        applyingRemote = false;
+      }
+    },
     setTool,
     version: "0.1.0"
   });
