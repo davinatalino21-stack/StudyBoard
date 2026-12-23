@@ -1898,6 +1898,11 @@
   $("#closeExerciseBtn").addEventListener("click", () => $("#exerciseDialog").close());
   $("#checkExerciseStepBtn").addEventListener("click", checkExerciseStep);
   $("#addExerciseStepBtn").addEventListener("click", addExerciseStepsToBoard);
+  $("#aiPreviewDialog").addEventListener("cancel", () => {
+    pendingAIReplacement = null;
+    showToast("A escrita original foi mantida.");
+  });
+  $("#syncConflictDialog").addEventListener("cancel", event => event.preventDefault());
   $("#closeAiPreviewBtn").addEventListener("click", rejectAIReplacement);
   $("#rejectAiPreviewBtn").addEventListener("click", rejectAIReplacement);
   $("#acceptAiPreviewBtn").addEventListener("click", acceptAIReplacement);
