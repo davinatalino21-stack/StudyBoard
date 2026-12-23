@@ -491,7 +491,7 @@
     const sizeSources = glyphs
       .filter(glyph => !["−", "="].includes(glyph.template.char))
       .map(glyph => Math.max(glyph.bounds.height, glyph.bounds.width * .45));
-    const fallbackSize = Math.max(30, ...glyphs.map(glyph => glyph.bounds.width * .72));
+    const fallbackSize = median(glyphs.map(glyph => glyph.bounds.width / glyph.template.layoutAspect)) || 30;
     const commonHeight = Math.max(28, Math.min(150, median(sizeSources) || fallbackSize));
     const baseline = Math.max(...glyphs.map(glyph => glyph.bounds.maxY));
     const originalGaps = glyphs.slice(1).map((glyph, index) =>
@@ -504,12 +504,14 @@
       const glyph = glyphs[0];
       const width = commonHeight * glyph.template.layoutAspect;
       const x = (glyph.bounds.minX + glyph.bounds.maxX) / 2 - width / 2;
-      const y = baseline - commonHeight * (["−", "="].includes(glyph.template.char) ? .55 : 1);
+      const isHorizontal = ["−", "="].includes(glyph.template.char);
+      const centerY = (glyph.bounds.minY + glyph.bounds.maxY) / 2;
+      const y = isHorizontal ? centerY - commonHeight / 2 : baseline - commonHeight;
       replacement.push(...createCorrectedGlyphStrokes(glyph, x, y, commonHeight));
     } else {
       let cursorX = glyphs[0].bounds.minX;
       for (const glyph of glyphs) {
-        const y = baseline - commonHeight * (["−", "="].includes(glyph.template.char) ? .55 : 1);
+        const y = baseline - commonHeight;
         replacement.push(...createCorrectedGlyphStrokes(glyph, cursorX, y, commonHeight));
         cursorX += commonHeight * glyph.template.layoutAspect + gap;
       }
