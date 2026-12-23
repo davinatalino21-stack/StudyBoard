@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="description" content="StudyBoard — seu quadro digital para estudar, escrever e organizar ideias.">
+  <title>StudyBoard — Quadro de estudos</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="StudyBoard início">
+        <span class="brand-mark">S</span>
+        <span><strong>StudyBoard</strong><small>seu espaço de estudos</small></span>
+      </a>
+      <div class="document-name">
+        <span class="status-dot"></span>
+        <span id="saveStatus">Quadro salvo neste dispositivo</span>
+      </div>
+      <div class="top-actions">
+        <button class="icon-button" id="undoBtn" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶</button>
+        <button class="icon-button" id="redoBtn" title="Refazer (Ctrl+Y)" aria-label="Refazer">↷</button>
+        <span class="top-divider"></span>
+        <button class="icon-button" id="zoomOutBtn" title="Diminuir zoom" aria-label="Diminuir zoom">−</button>
+        <span class="zoom-label" id="zoomLabel">100%</span>
+        <button class="icon-button" id="zoomInBtn" title="Aumentar zoom" aria-label="Aumentar zoom">+</button>
+        <button class="secondary-button" id="printBtn">Imprimir / PDF</button>
+        <button class="primary-button" id="exportBtn">Exportar quadro</button>
+        <input id="importInput" type="file" accept=".json,.studyboard,application/json" hidden>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="tool-rail" aria-label="Ferramentas do quadro">
+        <div class="tool-group">
+          <button class="tool-button active" data-tool="select" title="Selecionar e mover (V)" aria-label="Selecionar"><span>↖</span></button>
+          <button class="tool-button" data-tool="hand" title="Mover o quadro (H)" aria-label="Mover quadro"><span>✋</span></button>
+        </div>
+        <div class="rail-divider"></div>
+        <div class="tool-group">
+          <button class="tool-button" data-tool="pen" title="Caneta (P)" aria-label="Caneta"><span>✎</span></button>
+          <button class="tool-button" data-tool="eraser" title="Borracha (E)" aria-label="Borracha"><span>⌫</span></button>
+          <button class="tool-button" data-tool="text" title="Adicionar texto (T)" aria-label="Adicionar texto"><span>T</span></button>
+          <button class="tool-button" data-tool="formula" title="Adicionar fórmula (F)" aria-label="Adicionar fórmula"><span>∑</span></button>
+          <button class="tool-button" data-tool="question" title="Adicionar questão" aria-label="Adicionar questão"><span>?</span></button>
+          <button class="tool-button" data-tool="video" title="Adicionar vídeo" aria-label="Adicionar vídeo"><span>▶</span></button>
+        </div>
+        <div class="rail-spacer"></div>
+        <div class="color-control">
+          <label for="penColor" title="Cor da caneta">Cor</label>
+          <input id="penColor" type="color" value="#315eea" aria-label="Cor da caneta">
+          <label for="penSize" title="Espessura da caneta">Traço</label>
+          <input id="penSize" type="range" min="1" max="12" value="3" aria-label="Espessura da caneta">
+        </div>
+        <div class="rail-divider"></div>
+        <button class="tool-button" id="clearBtn" title="Limpar quadro" aria-label="Limpar quadro"><span>▤</span></button>
+        <button class="tool-button" id="helpBtn" title="Atalhos e ajuda" aria-label="Ajuda"><span>i</span></button>
+      </aside>
+
+      <section class="board-area">
+        <div class="board-heading">
+          <div>
+            <p class="eyebrow">ÁREA DE TRABALHO</p>
+            <h1>Meu quadro</h1>
+          </div>
+          <div class="board-hint">Use a roda do mouse para ampliar · Segure espaço para mover</div>
+        </div>
+        <div class="board-viewport" id="boardViewport">
+          <div class="board-grid" id="boardGrid"></div>
+          <svg class="stroke-layer" id="strokeLayer" aria-hidden="true"></svg>
+          <div class="world-layer" id="worldLayer"></div>
+          <div class="empty-hint" id="emptyHint">
+            <div class="empty-icon">✎</div>
+            <strong>Seu espaço está pronto</strong>
+            <span>Escolha uma ferramenta ou comece adicionando uma fórmula.</span>
+            <button class="hint-button" id="firstFormulaBtn">＋ Inserir primeira fórmula</button>
+          </div>
+          <div class="board-coordinates" id="coordinateLabel">x: 0 · y: 0</div>
+        </div>
+        <footer class="board-footer">
+          <span><kbd>Espaço</kbd> + arrastar para mover</span>
+          <span><kbd>Ctrl</kbd> + <kbd>Z</kbd> desfaz</span>
+          <span id="elementCount">0 elementos</span>
+        </footer>
+      </section>
+
+      <aside class="side-panel">
+        <div class="panel-top">
+          <div>
+            <p class="eyebrow">PAINEL</p>
+            <h2>Seu estudo</h2>
+          </div>
+          <span class="panel-badge">BETA</span>
+        </div>
+        <section class="panel-card">
+          <div class="panel-card-icon blue">✦</div>
+          <h3>Assistente conectado em breve</h3>
+          <p>O próximo passo é conectar o ChatGPT para que ele possa inserir fórmulas, questões, explicações e vídeos diretamente neste quadro.</p>
+          <div class="connection-status"><span class="status-dot muted"></span> Integração ainda não configurada</div>
+        </section>
+        <section class="panel-section">
+          <h3>Adicionar ao quadro</h3>
+          <button class="panel-action" data-add="text"><span class="action-symbol">T</span><span><strong>Texto</strong><small>Anotações e explicações</small></span><span class="action-plus">＋</span></button>
+          <button class="panel-action" data-add="formula"><span class="action-symbol formula-symbol">∑</span><span><strong>Fórmula</strong><small>Expressões matemáticas</small></span><span class="action-plus">＋</span></button>
+          <button class="panel-action" data-add="question"><span class="action-symbol question-symbol">?</span><span><strong>Questão</strong><small>Exercícios para praticar</small></span><span class="action-plus">＋</span></button>
+          <button class="panel-action" data-add="video"><span class="action-symbol video-symbol">▶</span><span><strong>Vídeo</strong><small>Material do YouTube</small></span><span class="action-plus">＋</span></button>
+        </section>
+        <section class="panel-note">
+          <strong>Dica</strong>
+          <p>Você pode arrastar os cartões pelo quadro usando a ferramenta de seleção. Dê dois cliques em um cartão para editar seu conteúdo.</p>
+        </section>
+        <div class="panel-bottom">
+          <span class="local-icon">▣</span>
+          <span>Seus estudos são salvos localmente neste navegador.</span>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="helpDialog" class="help-dialog">
+    <form method="dialog" class="dialog-head"><div><p class="eyebrow">GUIA RÁPIDO</p><h2>Atalhos do StudyBoard</h2></div><button class="icon-button" aria-label="Fechar">×</button></form>
+    <div class="shortcut-list">
+      <div><span>Selecionar</span><kbd>V</kbd></div><div><span>Mover quadro</span><kbd>H</kbd></div>
+      <div><span>Caneta</span><kbd>P</kbd></div><div><span>Borracha</span><kbd>E</kbd></div>
+      <div><span>Texto</span><kbd>T</kbd></div><div><span>Fórmula</span><kbd>F</kbd></div>
+      <div><span>Desfazer</span><kbd>Ctrl + Z</kbd></div><div><span>Refazer</span><kbd>Ctrl + Y</kbd></div>
+      <div><span>Mover quadro</span><kbd>Espaço + arrastar</kbd></div><div><span>Zoom</span><kbd>Roda do mouse</kbd></div>
+    </div>
+    <p class="dialog-footnote">A primeira versão salva seu quadro neste navegador. Exporte um arquivo para fazer backup ou continuar em outro dispositivo.</p>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
