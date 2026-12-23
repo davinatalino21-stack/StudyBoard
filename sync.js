@@ -241,7 +241,12 @@
           clearQueue();
         }
       } else if (lastRevision > 0) {
-        window.StudyBoard.replaceState(remote);
+        const localHasContent = local.pages.some(page => page.elements.length || page.strokes.length);
+        if (localHasContent && !sameValue(local, lastSyncedState)) {
+          showConflict(local, remote);
+        } else {
+          window.StudyBoard.replaceState(remote);
+        }
       } else {
         const hasLocalContent = local.pages.some(page => page.elements.length || page.strokes.length);
         if (hasLocalContent) {
@@ -337,7 +342,7 @@
   }
 
   async function pollRemote() {
-    if (!connected || syncing || localPending || conflictState) return;
+    if (!connected || syncing || localPending || conflictState || window.StudyBoard.isInteracting?.()) return;
     try {
       const response = await request("/api/board");
       if (response.status === 401) {
