@@ -9,6 +9,7 @@
   let lastSyncedState = null;
   let connected = false;
   let syncing = false;
+  let dirtyDuringSync = false;
   let localPending = false;
   let pendingSnapshot = null;
   let conflictState = null;
@@ -309,16 +310,19 @@
       statusText("Offline — alterações guardadas neste dispositivo");
     } finally {
       syncing = false;
-      if (localPending && pendingSnapshot && !conflictState) {
-        const retrySnapshot = pendingSnapshot;
+      const retrySnapshot = dirtyDuringSync ? pendingSnapshot : null;
+      dirtyDuringSync = false;
+      if (retrySnapshot && !conflictState) {
+        writeQueue(retrySnapshot);
         clearTimeout(pushTimer);
-        pushTimer = setTimeout(() => pushLocal(retrySnapshot), 900);
+        pushTimer = setTimeout(() => pushLocal(retrySnapshot), 250);
       }
     }
   }
 
   function schedulePush(snapshot) {
     const content = contentSnapshot(snapshot || window.StudyBoard.getState());
+    if (syncing) dirtyDuringSync = true;
     localPending = true;
     pendingSnapshot = content;
     writeQueue(content);
