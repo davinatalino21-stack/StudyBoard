@@ -30,6 +30,12 @@ jobs:
           import os
           from huggingface_hub import HfApi
           api = HfApi(token=os.environ["HF_TOKEN"])
+          api.add_space_variable(
+              repo_id="daviDumbProxMax/studyboard-backend",
+              key="GRADIO_SSR_MODE",
+              value="false",
+              description="Disable Node SSR proxy for Gradio Server mode",
+          )
           api.upload_folder(
               folder_path="backend",
               repo_id="daviDumbProxMax/studyboard-backend",
