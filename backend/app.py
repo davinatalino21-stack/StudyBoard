@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 import gradio as gr
 from gradio import Server
+from oauth import install_oauth, install_oauth_middleware, verify_bearer
 
 TOKEN = os.getenv("STUDYBOARD_ACCESS_TOKEN", "").strip()
 MAX_ELEMENTS = 1000
@@ -37,15 +38,22 @@ def auth(token: str | None) -> None:
     if not token or not hmac.compare_digest(token.strip().encode("utf-8"), TOKEN.encode("utf-8")):
         raise ValueError("Token de acesso ausente ou inválido.")
 
-def auth_header(value: str | None) -> None:
+def auth_header(value: str | None, required_scope: str | None = None) -> None:
     if not TOKEN:
         raise HTTPException(503, "Configure STUDYBOARD_ACCESS_TOKEN nos Secrets do Space.")
-    if not value or not value.lower().startswith("bearer "):
-        raise HTTPException(401, "Envie Authorization: Bearer <token>.")
     try:
-        auth(value[7:])
+        verify_bearer(value, required_scope)
     except ValueError as exc:
-        raise HTTPException(503 if not TOKEN else 401, str(exc)) from exc
+        scope = required_scope or "board:read board:write"
+        challenge = (
+            'Bearer resource_metadata="https://davidumbproxmax-studyboard-backend.hf.space/.well-known/oauth-protected-resource", '
+            f'scope="{scope}"'
+        )
+        raise HTTPException(
+            401,
+            str(exc),
+            headers={"WWW-Authenticate": challenge},
+        ) from exc
 
 def text_value(value: str, name: str, limit: int = 12000) -> str:
     if not isinstance(value, str) or not value.strip():
@@ -132,6 +140,10 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+# OAuth 2.1 authorization server and MCP tool-level security metadata.
+install_oauth(app)
+install_oauth_middleware(app)
+
 @app.get("/", response_class=HTMLResponse)
 async def home():
     return "<h1>StudyBoard Backend</h1><p>Servidor ativo.</p><p><a href='/health'>Health</a> · <a href='/gradio_api/info'>API info</a> · <a href='/gradio_api/mcp/schema'>MCP schema</a></p>"
@@ -142,12 +154,12 @@ async def health():
 
 @app.get("/api/board")
 async def get_board(authorization: str | None = Header(default=None)):
-    auth_header(authorization)
+    auth_header(authorization, "board:read")
     return snapshot()
 
 @app.put("/api/board")
 async def put_board(request: Request, authorization: str | None = Header(default=None)):
-    auth_header(authorization)
+    auth_header(authorization, "board:write")
     try:
         payload = await request.json()
         if not isinstance(payload, dict):
@@ -173,35 +185,35 @@ async def put_board(request: Request, authorization: str | None = Header(default
 @app.api(name="board_gpu_status")
 def board_gpu_status(authorization: gr.Header):
     """Verifica a disponibilidade da GPU dinâmica do Hugging Face ZeroGPU."""
-    auth_header(authorization)
+    auth_header(authorization, "board:read")
     return _zero_gpu_probe()
 
 @app.mcp.tool(name="board_get_state")
 @app.api(name="board_get_state")
 def board_get_state(authorization: gr.Header):
     """Lê os cartões, desenhos, zoom e revisão atuais do quadro StudyBoard."""
-    auth_header(authorization)
+    auth_header(authorization, "board:read")
     return snapshot()
 
 @app.mcp.tool(name="board_add_text")
 @app.api(name="board_add_text")
 def board_add_text(text: str, authorization: gr.Header, x: float | None = None, y: float | None = None):
     """Adiciona uma anotação de texto ao quadro."""
-    auth_header(authorization)
+    auth_header(authorization, "board:write")
     return add("text", text_value(text, "Texto"), x=x, y=y)
 
 @app.mcp.tool(name="board_add_formula")
 @app.api(name="board_add_formula")
 def board_add_formula(latex: str, authorization: gr.Header, label: str = "Expressão matemática", x: float | None = None, y: float | None = None):
     """Adiciona uma fórmula LaTeX ao quadro."""
-    auth_header(authorization)
+    auth_header(authorization, "board:write")
     return add("formula", text_value(latex, "Fórmula", 5000), label=text_value(label, "Rótulo", 120), x=x, y=y)
 
 @app.mcp.tool(name="board_add_question")
 @app.api(name="board_add_question")
 def board_add_question(question: str, authorization: gr.Header, answer: str = "", title: str = "Questão para praticar", x: float | None = None, y: float | None = None):
     """Cria um cartão de exercício com resposta opcional."""
-    auth_header(authorization)
+    auth_header(authorization, "board:write")
     if len(answer) > 12000: raise ValueError("Resposta muito longa.")
     return add("question", text_value(question, "Enunciado"), title=text_value(title, "Título", 120), answer=answer.strip(), x=x, y=y)
 
@@ -209,7 +221,7 @@ def board_add_question(question: str, authorization: gr.Header, answer: str = ""
 @app.api(name="board_add_youtube_video")
 def board_add_youtube_video(url: str, authorization: gr.Header, title: str = "Vídeo de estudo", x: float | None = None, y: float | None = None):
     """Adiciona um vídeo do YouTube ao quadro."""
-    auth_header(authorization)
+    auth_header(authorization, "board:write")
     url = text_value(url, "Link", 1000)
     video_id(url)
     return add("video", "", title=text_value(title, "Título", 120), url=url, x=x, y=y)
@@ -218,7 +230,7 @@ def board_add_youtube_video(url: str, authorization: gr.Header, title: str = "V�
 @app.api(name="board_move_element")
 def board_move_element(element_id: str, x: float, y: float, authorization: gr.Header):
     """Move um cartão existente para uma nova posição."""
-    auth_header(authorization)
+    auth_header(authorization, "board:write")
     with lock:
         for item in state["elements"]:
             if item.get("id") == element_id:
@@ -231,7 +243,7 @@ def board_move_element(element_id: str, x: float, y: float, authorization: gr.He
 @app.api(name="board_delete_element")
 def board_delete_element(element_id: str, authorization: gr.Header):
     """Remove um cartão específico do quadro."""
-    auth_header(authorization)
+    auth_header(authorization, "board:write")
     with lock:
         before = len(state["elements"])
         state["elements"] = [item for item in state["elements"] if item.get("id") != element_id]
@@ -356,7 +368,7 @@ async def bridge_page():
 
 @app.post("/api/bridge/code")
 async def create_bridge_code(authorization: str | None = Header(default=None)):
-    auth_header(authorization)
+    auth_header(authorization, "board:write")
     now = datetime.now(timezone.utc).timestamp()
     with lock:
         _cleanup_bridge(now)
