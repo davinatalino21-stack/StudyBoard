@@ -200,3 +200,43 @@ body.is-drawing, body.is-drawing * { cursor: crosshair !important; }
 @media (pointer: coarse) {
   .resize-handle { width: 22px; height: 22px; opacity: .9; }
 }
+
+
+/* Modo foco: esconde a barra superior e o painel lateral para ampliar a escrita. */
+.focus-mode-button { white-space: nowrap; }
+.focus-float-btn {
+  display: none;
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  z-index: 8;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid #e1e6f2;
+  border-radius: 12px;
+  color: #53617d;
+  background: rgba(255,255,255,.94);
+  box-shadow: 0 4px 18px rgba(28,39,70,.12);
+  font-size: 21px;
+  backdrop-filter: blur(8px);
+}
+.focus-float-btn:hover { background: #f1f4ff; color: var(--accent); }
+body.focus-mode .topbar,
+body.focus-mode .side-panel,
+body.focus-mode .board-heading,
+body.focus-mode .board-footer { display: none !important; }
+body.focus-mode .workspace { min-height: 0; }
+body.focus-mode .board-area { padding: 0; }
+body.focus-mode .board-viewport {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body.focus-mode .focus-float-btn { display: grid; }
+@media (max-width: 780px) {
+  body.focus-mode .tool-rail { width: 51px; flex-basis: 51px; }
+}
+@media print {
+  .focus-float-btn { display: none !important; }
+}
