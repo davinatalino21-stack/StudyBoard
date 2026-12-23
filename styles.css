@@ -156,3 +156,12 @@ body.is-drawing, body.is-drawing * { cursor: crosshair !important; }
   .board-card { box-shadow: none; break-inside: avoid; }
   .stroke-layer { print-color-adjust: exact; }
 }
+
+/* Temporary ChatGPT pairing */
+.pair-button{width:100%;margin-top:12px;padding:9px 10px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:10px;font-weight:700}
+.pair-button:disabled{opacity:.6;cursor:wait}
+.pair-code-panel{margin-top:10px;padding:11px;border:1px solid #dce5ff;border-radius:9px;background:#f5f7ff;text-align:center}
+.pair-code-panel[hidden]{display:none}
+.pair-code-panel strong{display:block;color:#344fb7;font:750 19px ui-monospace,monospace;letter-spacing:2px;overflow-wrap:anywhere}
+.copy-pair-button{margin-top:8px;padding:6px 10px;border:1px solid #dce5ff;border-radius:7px;background:#fff;color:#4058bd;font-size:9px;font-weight:700}
+.pair-code-panel small{display:block;margin-top:7px;color:#7f89a3;font-size:9px}
