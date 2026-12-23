@@ -37,6 +37,19 @@ class BoardStoreTests(unittest.TestCase):
         self.assertEqual(result["revision"], 1)
         self.assertEqual(result["view"]["scale"], 1.25)
 
+    def test_replace_state_without_view_preserves_shared_legacy_view(self):
+        self.store.replace_state({
+            "elements": [],
+            "strokes": [],
+            "view": {"x": 25, "y": -40, "scale": 1.5},
+        })
+        result = self.store.replace_state({
+            "elements": [{"id": "card_2", "type": "text", "x": 1, "y": 2, "content": "Sync"}],
+            "strokes": [],
+        })
+        self.assertEqual(result["view"], {"x": 25.0, "y": -40.0, "scale": 1.5})
+        self.assertEqual(result["elements"][0]["id"], "card_2")
+
     def test_clear_removes_cards_and_strokes(self):
         self.store.add_element("text", "Apagar")
         self.store.replace_state({
