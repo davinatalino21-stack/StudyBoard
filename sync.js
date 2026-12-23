@@ -13,6 +13,11 @@
   let prompted = false;
 
   const status = document.getElementById("syncStatus");
+  const pairButton = document.getElementById("pairChatgptBtn");
+  const pairPanel = document.getElementById("pairCodePanel");
+  const pairCodeText = document.getElementById("pairCodeText");
+  const pairExpiry = document.getElementById("pairCodeExpiry");
+  const copyPairButton = document.getElementById("copyPairCodeBtn");
   const statusText = (message) => { if (status) status.textContent = message; };
 
   if (window.location.protocol === "file:") {
@@ -157,6 +162,39 @@
     if (!connected) return;
     schedulePush(event.detail || window.StudyBoard.getState());
   });
+
+  if (pairButton) {
+    pairButton.addEventListener("click", async () => {
+      if (!token && !await ensureToken()) return;
+      pairButton.disabled = true;
+      pairButton.textContent = "Gerando código…";
+      try {
+        const response = await request("/api/bridge/code", { method: "POST" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || "Não foi possível gerar o código.");
+        pairCodeText.textContent = data.code;
+        pairExpiry.textContent = "Válido por 3 minutos · uso único";
+        pairPanel.hidden = false;
+        pairButton.textContent = "Gerar outro código";
+      } catch (error) {
+        pairExpiry.textContent = error.message || "Falha ao gerar o código.";
+        pairPanel.hidden = false;
+        pairButton.textContent = "Tentar novamente";
+      } finally {
+        pairButton.disabled = false;
+      }
+    });
+  }
+  if (copyPairButton) {
+    copyPairButton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(pairCodeText.textContent);
+        copyPairButton.textContent = "Copiado!";
+      } catch (_) {
+        pairExpiry.textContent = "Selecione e copie o código manualmente.";
+      }
+    });
+  }
 
   initialConnect();
 })();
