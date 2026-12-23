@@ -311,7 +311,7 @@
     const whole = unionBounds(entries.map(item => item.bounds));
     const referenceHeight = Math.max(18, whole.height, ...entries.map(item => item.bounds.height));
     const maxXGap = Math.max(8, referenceHeight * .15);
-    const maxYGap = Math.max(8, referenceHeight * .78);
+    const maxYGap = Math.max(8, referenceHeight * 1.15);
     const parents = entries.map((_, index) => index);
     const find = index => parents[index] === index ? index : (parents[index] = find(parents[index]));
     const join = (a, b) => {
