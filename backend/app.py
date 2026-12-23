@@ -239,18 +239,6 @@ def board_delete_element(element_id: str, authorization: gr.Header):
         changed()
     return f"Cartão {element_id} removido."
 
-@app.api(name="board_clear")
-def board_clear(confirm: bool, access_token: str):
-    """Apaga todos os cartões e desenhos; exige confirm=true."""
-    auth(access_token)
-    if confirm is not True: raise ValueError("Confirme enviando confirm=true.")
-    with lock:
-        state["elements"], state["strokes"] = [], []
-        changed()
-    return "Quadro limpo."
-
-
-
 # Temporary, narrowly scoped bridge for ChatGPT/TinyFish commands.
 BRIDGE_CODE_TTL = 180
 BRIDGE_TOKEN_TTL = 1800
