@@ -281,8 +281,8 @@ def parse_safe_math_relation(source: str):
         left_text, right_text = raw, None
 
     def parse_part(text):
-        normalized = re.sub(r"(?<=\\d)\\s*(?=[A-Za-z])", "*", text)
-        normalized = re.sub(r"(?<=[A-Za-z0-9)])\\s*\\(", "*(", normalized)
+        normalized = re.sub(r"(?<=\d)\s*(?=[A-Za-z])", "*", text)
+        normalized = re.sub(r"(?<=[A-Za-z0-9)])\s*\(", "*(", normalized)
         tree = ast.parse(normalized, mode="eval")
         if sum(1 for _ in ast.walk(tree)) > 100:
             raise ValueError("A expressão ficou complexa demais para verificar.")
