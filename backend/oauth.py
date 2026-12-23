@@ -316,7 +316,7 @@ def install_oauth(app: FastAPI) -> None:
     async def oauth_authorization_server():
         return {
             "issuer": ISSUER,
-            "authorization_response_iss_parameter_supported": True,
+            "authorization_response_iss_parameter_supported": False,
             "authorization_endpoint": ISSUER + "/oauth/authorize",
             "token_endpoint": ISSUER + "/oauth/token",
             "registration_endpoint": ISSUER + "/oauth/register",
