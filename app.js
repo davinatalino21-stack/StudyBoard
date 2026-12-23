@@ -1873,6 +1873,10 @@
   });
   $("#printBtn").addEventListener("click", () => window.print());
   $("#pagesBtn").addEventListener("click", openPagesDialog);
+  $("#mobilePagesBtn").addEventListener("pointerdown", event => event.stopPropagation());
+  $("#mobilePagesBtn").addEventListener("click", openPagesDialog);
+  $("#mobileImportDocumentBtn").addEventListener("pointerdown", event => event.stopPropagation());
+  $("#mobileImportDocumentBtn").addEventListener("click", () => $("#importDocumentInput").click());
   $("#closePagesDialog").addEventListener("click", () => $("#pagesDialog").close());
   $("#newPageBtn").addEventListener("click", createPage);
   $("#duplicatePageBtn").addEventListener("click", duplicateCurrentPage);
