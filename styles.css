@@ -95,7 +95,7 @@ kbd { padding: 2px 5px; border: 1px solid #e2e5ed; border-radius: 4px; backgroun
 .panel-note p { margin: 0; color: #969daf; font-size: 9px; line-height: 1.5; }
 .panel-bottom { display: flex; gap: 7px; align-items: center; margin-top: auto; padding-top: 20px; color: #a4abba; font-size: 8px; line-height: 1.4; }
 .local-icon { color: #7c8bb3; font-size: 13px; }
-.board-card { position: absolute; min-width: 160px; max-width: 420px; color: var(--ink); border: 1px solid #e7eaf1; border-radius: 11px; background: white; box-shadow: 0 5px 17px rgba(33,45,76,.09); overflow: hidden; user-select: text; }
+.board-card { position: absolute; box-sizing: border-box; min-width: 160px; max-width: 900px; color: var(--ink); border: 1px solid #e7eaf1; border-radius: 11px; background: white; box-shadow: 0 5px 17px rgba(33,45,76,.09); overflow: hidden; user-select: text; }
 .board-card.selected { border-color: #7891f4; box-shadow: 0 0 0 2px #7891f42b, 0 7px 19px rgba(33,45,76,.1); }
 .card-header { height: 31px; display: flex; align-items: center; gap: 7px; padding: 0 9px; border-bottom: 1px solid #f0f1f5; background: #fcfcfe; cursor: grab; user-select: none; }
 .card-header:active { cursor: grabbing; }
@@ -104,19 +104,19 @@ kbd { padding: 2px 5px; border: 1px solid #e2e5ed; border-radius: 4px; backgroun
 .card-action { width: 22px; height: 22px; border: 0; border-radius: 5px; background: transparent; color: #9ba3b4; font-size: 12px; display: grid; place-items: center; }
 .card-action:hover { color: #405bd0; background: #edf1ff; }
 .card-content { padding: 12px 13px; font-size: 12px; line-height: 1.55; color: #424a5e; white-space: pre-wrap; overflow-wrap: anywhere; }
-.text-card { min-width: 185px; max-width: 300px; }
+.text-card { min-width: 185px; max-width: 900px; }
 .text-card .card-content { min-height: 45px; }
-.formula-card { min-width: 230px; max-width: 420px; }
+.formula-card { min-width: 230px; max-width: 900px; }
 .formula-card .card-content { padding: 17px 18px; text-align: center; font-size: 16px; overflow-x: auto; }
 .formula-label { color: #929bb0; font-size: 9px; margin-bottom: 7px; text-align: left; }
-.question-card { width: 280px; }
+.question-card { width: 280px; max-width: 900px; }
 .question-body { padding: 12px 13px; }
 .question-title { font-size: 11px; font-weight: 750; color: #343d55; margin-bottom: 7px; }
 .question-prompt { font-size: 11px; line-height: 1.55; color: #586176; white-space: pre-wrap; }
 .answer-area { display: none; margin-top: 10px; padding: 9px; background: #f6f8ff; color: #59688f; border-radius: 7px; font-size: 10px; white-space: pre-wrap; }
 .answer-area.visible { display: block; }
 .reveal-answer { margin-top: 10px; border: 0; border-radius: 6px; padding: 6px 9px; background: #eef2ff; color: #5369c0; font-size: 9px; font-weight: 700; }
-.video-card { width: 320px; }
+.video-card { width: 420px; max-width: 900px; }
 .video-frame { position: relative; aspect-ratio: 16 / 9; background: #171b27; }
 .video-frame iframe { display: block; border: 0; width: 100%; height: 100%; }
 .video-fallback { color: white; padding: 20px; font-size: 11px; }
@@ -165,3 +165,38 @@ body.is-drawing, body.is-drawing * { cursor: crosshair !important; }
 .pair-code-panel strong{display:block;color:#344fb7;font:750 19px ui-monospace,monospace;letter-spacing:2px;overflow-wrap:anywhere}
 .copy-pair-button{margin-top:8px;padding:6px 10px;border:1px solid #dce5ff;border-radius:7px;background:#fff;color:#4058bd;font-size:9px;font-weight:700}
 .pair-code-panel small{display:block;margin-top:7px;color:#7f89a3;font-size:9px}
+
+
+/* Redimensionamento livre dos cartões */
+.resize-handle {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #7891f4;
+  opacity: 0;
+  cursor: nwse-resize;
+  touch-action: none;
+  z-index: 4;
+}
+.resize-handle::before {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid white;
+  border-bottom: 2px solid white;
+}
+.board-card.selected .resize-handle,
+.board-card:hover .resize-handle,
+.resize-handle:focus-visible { opacity: .9; }
+.resize-handle:hover { background: #536fe0; }
+@media (pointer: coarse) {
+  .resize-handle { width: 22px; height: 22px; opacity: .9; }
+}
