@@ -206,10 +206,11 @@ body.is-drawing, body.is-drawing * { cursor: crosshair !important; }
 .focus-mode-button { white-space: nowrap; }
 .focus-float-btn {
   display: none;
-  position: absolute;
-  top: 13px;
-  right: 13px;
-  z-index: 8;
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 10000;
+  pointer-events: auto;
   width: 42px;
   height: 42px;
   place-items: center;
