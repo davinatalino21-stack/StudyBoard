@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlparse
 from fastapi import Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+import gradio as gr
 from gradio import Server
 
 TOKEN = os.getenv("STUDYBOARD_ACCESS_TOKEN", "").strip()
@@ -170,54 +171,54 @@ async def put_board(request: Request, authorization: str | None = Header(default
 
 @app.mcp.tool(name="board_gpu_status")
 @app.api(name="board_gpu_status")
-def board_gpu_status(access_token: str):
+def board_gpu_status(authorization: gr.Header):
     """Verifica a disponibilidade da GPU dinâmica do Hugging Face ZeroGPU."""
-    auth(access_token)
+    auth_header(authorization)
     return _zero_gpu_probe()
 
 @app.mcp.tool(name="board_get_state")
 @app.api(name="board_get_state")
-def board_get_state(access_token: str):
+def board_get_state(authorization: gr.Header):
     """Lê os cartões, desenhos, zoom e revisão atuais do quadro StudyBoard."""
-    auth(access_token)
+    auth_header(authorization)
     return snapshot()
 
 @app.mcp.tool(name="board_add_text")
 @app.api(name="board_add_text")
-def board_add_text(text: str, access_token: str, x: float | None = None, y: float | None = None):
+def board_add_text(text: str, authorization: gr.Header, x: float | None = None, y: float | None = None):
     """Adiciona uma anotação de texto ao quadro."""
-    auth(access_token)
+    auth_header(authorization)
     return add("text", text_value(text, "Texto"), x=x, y=y)
 
 @app.mcp.tool(name="board_add_formula")
 @app.api(name="board_add_formula")
-def board_add_formula(latex: str, access_token: str, label: str = "Expressão matemática", x: float | None = None, y: float | None = None):
+def board_add_formula(latex: str, authorization: gr.Header, label: str = "Expressão matemática", x: float | None = None, y: float | None = None):
     """Adiciona uma fórmula LaTeX ao quadro."""
-    auth(access_token)
+    auth_header(authorization)
     return add("formula", text_value(latex, "Fórmula", 5000), label=text_value(label, "Rótulo", 120), x=x, y=y)
 
 @app.mcp.tool(name="board_add_question")
 @app.api(name="board_add_question")
-def board_add_question(question: str, access_token: str, answer: str = "", title: str = "Questão para praticar", x: float | None = None, y: float | None = None):
+def board_add_question(question: str, authorization: gr.Header, answer: str = "", title: str = "Questão para praticar", x: float | None = None, y: float | None = None):
     """Cria um cartão de exercício com resposta opcional."""
-    auth(access_token)
+    auth_header(authorization)
     if len(answer) > 12000: raise ValueError("Resposta muito longa.")
     return add("question", text_value(question, "Enunciado"), title=text_value(title, "Título", 120), answer=answer.strip(), x=x, y=y)
 
 @app.mcp.tool(name="board_add_youtube_video")
 @app.api(name="board_add_youtube_video")
-def board_add_youtube_video(url: str, access_token: str, title: str = "Vídeo de estudo", x: float | None = None, y: float | None = None):
+def board_add_youtube_video(url: str, authorization: gr.Header, title: str = "Vídeo de estudo", x: float | None = None, y: float | None = None):
     """Adiciona um vídeo do YouTube ao quadro."""
-    auth(access_token)
+    auth_header(authorization)
     url = text_value(url, "Link", 1000)
     video_id(url)
     return add("video", "", title=text_value(title, "Título", 120), url=url, x=x, y=y)
 
 @app.mcp.tool(name="board_move_element")
 @app.api(name="board_move_element")
-def board_move_element(element_id: str, x: float, y: float, access_token: str):
+def board_move_element(element_id: str, x: float, y: float, authorization: gr.Header):
     """Move um cartão existente para uma nova posição."""
-    auth(access_token)
+    auth_header(authorization)
     with lock:
         for item in state["elements"]:
             if item.get("id") == element_id:
@@ -228,9 +229,9 @@ def board_move_element(element_id: str, x: float, y: float, access_token: str):
 
 @app.mcp.tool(name="board_delete_element")
 @app.api(name="board_delete_element")
-def board_delete_element(element_id: str, access_token: str):
+def board_delete_element(element_id: str, authorization: gr.Header):
     """Remove um cartão específico do quadro."""
-    auth(access_token)
+    auth_header(authorization)
     with lock:
         before = len(state["elements"])
         state["elements"] = [item for item in state["elements"] if item.get("id") != element_id]
@@ -238,7 +239,6 @@ def board_delete_element(element_id: str, access_token: str):
         changed()
     return f"Cartão {element_id} removido."
 
-@app.mcp.tool(name="board_clear")
 @app.api(name="board_clear")
 def board_clear(confirm: bool, access_token: str):
     """Apaga todos os cartões e desenhos; exige confirm=true."""
