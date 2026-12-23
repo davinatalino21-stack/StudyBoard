@@ -177,6 +177,44 @@
     return points.map((point, index) => `${index ? "L" : "M"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ");
   }
 
+  const FOCUS_MODE_KEY = "studyboard-focus-mode-v1";
+  let focusModeEnabled = false;
+  try {
+    focusModeEnabled = localStorage.getItem(FOCUS_MODE_KEY) === "true";
+  } catch (_) {}
+
+  function updateFocusModeButtons() {
+    const topButton = $("#focusModeBtn");
+    const floatButton = $("#focusModeFloatBtn");
+    if (topButton) {
+      topButton.textContent = focusModeEnabled ? "Sair do foco" : "Modo foco";
+      topButton.title = focusModeEnabled ? "Voltar ao layout completo" : "Expandir área de escrita";
+      topButton.setAttribute("aria-pressed", String(focusModeEnabled));
+    }
+    if (floatButton) {
+      floatButton.textContent = focusModeEnabled ? "⛶" : "⛶";
+      floatButton.title = focusModeEnabled ? "Sair do modo foco" : "Entrar no modo foco";
+      floatButton.setAttribute("aria-label", floatButton.title);
+    }
+  }
+
+  function setFocusMode(enabled, notify = true) {
+    focusModeEnabled = Boolean(enabled);
+    document.body.classList.toggle("focus-mode", focusModeEnabled);
+    try {
+      localStorage.setItem(FOCUS_MODE_KEY, String(focusModeEnabled));
+    } catch (_) {}
+    updateFocusModeButtons();
+    window.requestAnimationFrame(() => renderView());
+    if (notify) showToast(focusModeEnabled
+      ? "Modo foco ativado — área de escrita ampliada."
+      : "Layout completo restaurado.");
+  }
+
+  function toggleFocusMode() {
+    setFocusMode(!focusModeEnabled);
+  }
+
   // AUTO-CORRECTION ENGINE
   // Recognition is local and vector-based: only confident matches are replaced.
   const AUTO_CORRECTION_KEY = "studyboard-auto-correction-v1";
@@ -1095,6 +1133,9 @@
 
   document.querySelectorAll("[data-tool]").forEach(button => button.addEventListener("click", () => setTool(button.dataset.tool)));
   document.querySelectorAll("[data-add]").forEach(button => button.addEventListener("click", () => addByType(button.dataset.add)));
+  $("#focusModeBtn").addEventListener("click", toggleFocusMode);
+  $("#focusModeFloatBtn").addEventListener("click", toggleFocusMode);
+  updateFocusModeButtons();
   $("#autoCorrectBtn").addEventListener("click", toggleAutoCorrection);
   updateAutoCorrectionButton();
   $("#undoBtn").addEventListener("click", undo);
@@ -1138,6 +1179,7 @@
     const key = event.key.toLowerCase();
     const shortcuts = { v: "select", h: "hand", p: "pen", e: "eraser", t: "text", f: "formula" };
     if (shortcuts[key]) { event.preventDefault(); setTool(shortcuts[key]); }
+    if (key === "escape" && focusModeEnabled) { setFocusMode(false); return; }
     if (key === "escape") setTool("select");
   });
   document.addEventListener("keyup", event => {
@@ -1177,6 +1219,7 @@
   });
 
   loadWorkspace();
+  setFocusMode(focusModeEnabled, false);
   renderAll();
   updateHistoryButtons();
 })();
