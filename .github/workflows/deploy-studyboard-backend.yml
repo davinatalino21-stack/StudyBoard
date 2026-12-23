@@ -1,0 +1,50 @@
+name: Deploy StudyBoard backend
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend-space/**'
+      - '.github/workflows/deploy-studyboard-backend.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout StudyBoard
+        uses: actions/checkout@v4
+
+      - name: Publish backend files to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${HF_TOKEN:-}" ]]; then
+            echo "::error::The HF_TOKEN GitHub Actions secret is missing."
+            exit 1
+          fi
+
+          target="$RUNNER_TEMP/studyboard-space"
+          git clone "https://oauth2:${HF_TOKEN}@huggingface.co/spaces/daviDumbProxMax/studyboard-backend" "$target"
+
+          cp backend-space/app.py "$target/app.py"
+          cp backend-space/oauth.py "$target/oauth.py"
+          cp backend-space/requirements.txt "$target/requirements.txt"
+          cp backend-space/screen2tex.py "$target/screen2tex.py"
+          cp backend-space/MODEL_NOTICE.md "$target/MODEL_NOTICE.md"
+
+          cd "$target"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.py oauth.py requirements.txt screen2tex.py MODEL_NOTICE.md
+          if git diff --cached --quiet; then
+            echo "No backend changes to publish."
+            exit 0
+          fi
+          git commit -m "Deploy StudyBoard Screen2Tex recognition"
+          git push
