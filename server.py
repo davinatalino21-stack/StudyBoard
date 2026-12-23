@@ -146,21 +146,23 @@ class BoardStore:
     def replace_state(self, payload: dict[str, Any]) -> dict[str, Any]:
         elements = payload.get("elements", [])
         strokes = payload.get("strokes", [])
-        view = payload.get("view", {"x": 0, "y": 0, "scale": 1})
+        has_view = "view" in payload
+        view = payload.get("view")
         if not isinstance(elements, list) or len(elements) > MAX_ELEMENTS:
             raise ValueError(f"O quadro pode ter até {MAX_ELEMENTS} cartões.")
         if not isinstance(strokes, list) or len(strokes) > MAX_STROKES:
             raise ValueError(f"O quadro pode ter até {MAX_STROKES} traços.")
-        if not isinstance(view, dict):
+        if has_view and not isinstance(view, dict):
             raise ValueError("A configuração de visualização é inválida.")
         with self.lock:
             self.data["elements"] = elements
             self.data["strokes"] = strokes
-            self.data["view"] = {
-                "x": valid_coordinate(view.get("x", 0), "x"),
-                "y": valid_coordinate(view.get("y", 0), "y"),
-                "scale": max(0.25, min(2.5, float(view.get("scale", 1)))),
-            }
+            if has_view:
+                self.data["view"] = {
+                    "x": valid_coordinate(view.get("x", 0), "x"),
+                    "y": valid_coordinate(view.get("y", 0), "y"),
+                    "scale": max(0.25, min(2.5, float(view.get("scale", 1)))),
+                }
             return self._changed()
 
     def add_element(
