@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 
 from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from dotenv import load_dotenv
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
@@ -28,6 +29,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 
 ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env", override=False)
 DATA_DIR = Path(os.getenv("STUDYBOARD_DATA_DIR", ROOT / "data"))
 STATE_FILE = DATA_DIR / "board.json"
 ACCESS_TOKEN = os.getenv("STUDYBOARD_ACCESS_TOKEN", "").strip()
@@ -386,10 +388,7 @@ class BearerAuthMiddleware:
 transport_security = TransportSecuritySettings(
     allowed_hosts=ALLOWED_HOSTS,
 )
-mcp_asgi = mcp.streamable_http_app(
-    streamable_http_path="/",
-    transport_security=transport_security,
-)
+mcp_asgi = mcp.streamable_http_app(transport_security=transport_security)
 
 
 @asynccontextmanager
