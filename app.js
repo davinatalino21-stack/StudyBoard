@@ -177,6 +177,397 @@
     return points.map((point, index) => `${index ? "L" : "M"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ");
   }
 
+  // AUTO-CORRECTION ENGINE
+  // Recognition is local and vector-based: only confident matches are replaced.
+  const AUTO_CORRECTION_KEY = "studyboard-auto-correction-v1";
+  let autoCorrectionEnabled = true;
+  try {
+    autoCorrectionEnabled = localStorage.getItem(AUTO_CORRECTION_KEY) !== "false";
+  } catch (_) {}
+  let pendingCorrectionIds = [];
+  let autoCorrectionTimer = null;
+
+  function updateAutoCorrectionButton() {
+    const button = $("#autoCorrectBtn");
+    if (!button) return;
+    button.classList.toggle("active", autoCorrectionEnabled);
+    button.setAttribute("aria-pressed", String(autoCorrectionEnabled));
+    button.setAttribute("aria-label", autoCorrectionEnabled
+      ? "Correção automática ligada"
+      : "Correção automática desligada");
+    button.title = autoCorrectionEnabled
+      ? "Correção automática ligada — clique para desativar"
+      : "Correção automática desligada — clique para ativar";
+    const icon = button.querySelector("span");
+    if (icon) icon.textContent = autoCorrectionEnabled ? "✓" : "↗";
+  }
+
+  function toggleAutoCorrection() {
+    autoCorrectionEnabled = !autoCorrectionEnabled;
+    if (!autoCorrectionEnabled) {
+      clearTimeout(autoCorrectionTimer);
+      autoCorrectionTimer = null;
+      pendingCorrectionIds = [];
+    }
+    try {
+      localStorage.setItem(AUTO_CORRECTION_KEY, String(autoCorrectionEnabled));
+    } catch (_) {}
+    updateAutoCorrectionButton();
+    showToast(autoCorrectionEnabled
+      ? "Correção automática ativada."
+      : "Correção automática desativada.");
+  }
+
+  function circlePoints(cx, cy, rx, ry, count = 24) {
+    return Array.from({ length: count + 1 }, (_, index) => {
+      const angle = (Math.PI * 2 * index) / count;
+      return [cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry];
+    });
+  }
+
+  const GLYPH_TEMPLATES = [
+    { char: "0", maskAspect: .72, layoutAspect: .72, paths: [circlePoints(.5, .5, .34, .46)] },
+    { char: "1", maskAspect: .36, layoutAspect: .38, paths: [
+      [[.25,.22],[.46,.06],[.55,.04],[.55,.94]],
+      [[.25,.94],[.82,.94]]
+    ]},
+    { char: "2", maskAspect: .70, layoutAspect: .70, paths: [
+      [[.16,.22],[.23,.11],[.42,.05],[.64,.07],[.81,.19],[.84,.32],[.76,.44],[.61,.56],[.43,.69],[.25,.83],[.16,.94],[.85,.94]]
+    ]},
+    { char: "3", maskAspect: .70, layoutAspect: .70, paths: [
+      [[.2,.13],[.4,.05],[.66,.07],[.82,.2],[.82,.32],[.69,.43],[.49,.49],[.67,.52],[.82,.65],[.82,.79],[.66,.93],[.4,.95],[.2,.86]]
+    ]},
+    { char: "4", maskAspect: .76, layoutAspect: .76, paths: [
+      [[.68,.95],[.68,.05],[.13,.63],[.9,.63]]
+    ]},
+    { char: "5", maskAspect: .70, layoutAspect: .70, paths: [
+      [[.82,.06],[.23,.06],[.2,.43],[.55,.43],[.75,.52],[.83,.66],[.79,.82],[.62,.94],[.38,.94],[.17,.83]]
+    ]},
+    { char: "6", maskAspect: .72, layoutAspect: .72, paths: [
+      [[.78,.08],[.55,.08],[.35,.18],[.2,.38],[.14,.63],[.2,.82],[.36,.94],[.61,.95],[.8,.83],[.84,.66],[.77,.52],[.59,.45],[.38,.49],[.18,.66]]
+    ]},
+    { char: "7", maskAspect: .72, layoutAspect: .72, paths: [
+      [[.12,.07],[.88,.07],[.63,.43],[.36,.94]]
+    ]},
+    { char: "8", maskAspect: .74, layoutAspect: .74, paths: [
+      circlePoints(.5, .27, .25, .22),
+      circlePoints(.5, .72, .31, .25)
+    ]},
+    { char: "9", maskAspect: .72, layoutAspect: .72, paths: [
+      circlePoints(.48, .29, .31, .25),
+      [[.78,.39],[.77,.61],[.68,.81],[.53,.94]]
+    ]},
+    { char: "+", maskAspect: .78, layoutAspect: .72, paths: [
+      [[.5,.14],[.5,.86]],
+      [[.12,.5],[.88,.5]]
+    ]},
+    { char: "−", maskAspect: 5.4, layoutAspect: .62, paths: [
+      [[.12,.5],[.88,.5]]
+    ]},
+    { char: "×", maskAspect: .82, layoutAspect: .72, paths: [
+      [[.18,.18],[.82,.82]],
+      [[.82,.18],[.18,.82]]
+    ]},
+    { char: "÷", maskAspect: .78, layoutAspect: .72, paths: [
+      [[.12,.5],[.88,.5]],
+      circlePoints(.5,.18,.055,.055,12),
+      circlePoints(.5,.82,.055,.055,12)
+    ]},
+    { char: "=", maskAspect: 2.7, layoutAspect: .62, paths: [
+      [[.12,.36],[.88,.36]],
+      [[.12,.64],[.88,.64]]
+    ]}
+  ];
+
+  function getStrokeBounds(stroke) {
+    const points = Array.isArray(stroke.points) ? stroke.points : [];
+    if (!points.length) return null;
+    const xs = points.map(point => Number(point.x)).filter(Number.isFinite);
+    const ys = points.map(point => Number(point.y)).filter(Number.isFinite);
+    if (!xs.length || !ys.length) return null;
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    return {
+      minX, maxX, minY, maxY,
+      width: Math.max(1, maxX - minX),
+      height: Math.max(1, maxY - minY)
+    };
+  }
+
+  function unionBounds(boundsList) {
+    return {
+      minX: Math.min(...boundsList.map(box => box.minX)),
+      maxX: Math.max(...boundsList.map(box => box.maxX)),
+      minY: Math.min(...boundsList.map(box => box.minY)),
+      maxY: Math.max(...boundsList.map(box => box.maxY)),
+      width: Math.max(1, Math.max(...boundsList.map(box => box.maxX)) - Math.min(...boundsList.map(box => box.minX))),
+      height: Math.max(1, Math.max(...boundsList.map(box => box.maxY)) - Math.min(...boundsList.map(box => box.minY)))
+    };
+  }
+
+  function groupInkStrokes(strokes) {
+    const entries = strokes.map(stroke => ({ stroke, bounds: getStrokeBounds(stroke) })).filter(item => item.bounds);
+    if (!entries.length) return [];
+    const whole = unionBounds(entries.map(item => item.bounds));
+    const referenceHeight = Math.max(18, whole.height, ...entries.map(item => item.bounds.height));
+    const maxXGap = Math.max(8, referenceHeight * .15);
+    const maxYGap = Math.max(8, referenceHeight * .78);
+    const parents = entries.map((_, index) => index);
+    const find = index => parents[index] === index ? index : (parents[index] = find(parents[index]));
+    const join = (a, b) => {
+      const rootA = find(a), rootB = find(b);
+      if (rootA !== rootB) parents[rootB] = rootA;
+    };
+    for (let i = 0; i < entries.length; i += 1) {
+      for (let j = i + 1; j < entries.length; j += 1) {
+        const a = entries[i].bounds, b = entries[j].bounds;
+        const gapX = Math.max(0, a.minX - b.maxX, b.minX - a.maxX);
+        const gapY = Math.max(0, a.minY - b.maxY, b.minY - a.maxY);
+        if (gapX <= maxXGap && gapY <= maxYGap) join(i, j);
+      }
+    }
+    const groups = new Map();
+    entries.forEach((entry, index) => {
+      const root = find(index);
+      if (!groups.has(root)) groups.set(root, []);
+      groups.get(root).push(entry);
+    });
+    return Array.from(groups.values()).map(group => ({
+      strokes: group.map(item => item.stroke),
+      bounds: unionBounds(group.map(item => item.bounds))
+    })).sort((a, b) => a.bounds.minX - b.bounds.minX);
+  }
+
+  function buildMask(strokes, bounds, templateAspect) {
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.clearRect(0, 0, size, size);
+    context.strokeStyle = "#000";
+    context.fillStyle = "#000";
+    context.lineWidth = 4.4;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+
+    if (strokes) {
+      const scale = Math.min(46 / Math.max(1, bounds.width), 46 / Math.max(1, bounds.height));
+      const drawWidth = bounds.width * scale;
+      const drawHeight = bounds.height * scale;
+      const offsetX = (size - drawWidth) / 2 - bounds.minX * scale;
+      const offsetY = (size - drawHeight) / 2 - bounds.minY * scale;
+      for (const stroke of strokes) {
+        const points = stroke.points || [];
+        if (!points.length) continue;
+        context.beginPath();
+        points.forEach((point, index) => {
+          const x = offsetX + point.x * scale;
+          const y = offsetY + point.y * scale;
+          if (index === 0) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        });
+        if (points.length === 1) {
+          context.arc(offsetX + points[0].x * scale, offsetY + points[0].y * scale, 2.2, 0, Math.PI * 2);
+          context.fill();
+        } else {
+          context.stroke();
+        }
+      }
+    } else {
+      const width = templateAspect > 1 ? 46 : 46 * templateAspect;
+      const height = templateAspect > 1 ? 46 / templateAspect : 46;
+      const offsetX = (size - width) / 2;
+      const offsetY = (size - height) / 2;
+      for (const pathPoints of bounds) {
+        if (!pathPoints.length) continue;
+        context.beginPath();
+        pathPoints.forEach((point, index) => {
+          const x = offsetX + point[0] * width;
+          const y = offsetY + point[1] * height;
+          if (index === 0) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        });
+        context.stroke();
+      }
+    }
+    const pixels = context.getImageData(0, 0, size, size).data;
+    const mask = new Uint8Array(size * size);
+    for (let i = 0; i < mask.length; i += 1) mask[i] = pixels[i * 4 + 3] > 25 ? 1 : 0;
+    return mask;
+  }
+
+  function distanceTransform(mask) {
+    const size = 64;
+    const inf = 1e4;
+    const distances = new Float32Array(mask.length);
+    for (let i = 0; i < mask.length; i += 1) distances[i] = mask[i] ? 0 : inf;
+    const diagonal = Math.SQRT2;
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const i = y * size + x;
+        if (x > 0) distances[i] = Math.min(distances[i], distances[i - 1] + 1);
+        if (y > 0) distances[i] = Math.min(distances[i], distances[i - size] + 1);
+        if (x > 0 && y > 0) distances[i] = Math.min(distances[i], distances[i - size - 1] + diagonal);
+        if (x < size - 1 && y > 0) distances[i] = Math.min(distances[i], distances[i - size + 1] + diagonal);
+      }
+    }
+    for (let y = size - 1; y >= 0; y -= 1) {
+      for (let x = size - 1; x >= 0; x -= 1) {
+        const i = y * size + x;
+        if (x < size - 1) distances[i] = Math.min(distances[i], distances[i + 1] + 1);
+        if (y < size - 1) distances[i] = Math.min(distances[i], distances[i + size] + 1);
+        if (x < size - 1 && y < size - 1) distances[i] = Math.min(distances[i], distances[i + size + 1] + diagonal);
+        if (x > 0 && y < size - 1) distances[i] = Math.min(distances[i], distances[i + size - 1] + diagonal);
+      }
+    }
+    return distances;
+  }
+
+  function maskDistance(a, b) {
+    const countA = a.reduce((sum, value) => sum + value, 0);
+    const countB = b.reduce((sum, value) => sum + value, 0);
+    if (!countA || !countB) return Infinity;
+    const distanceToA = distanceTransform(a);
+    const distanceToB = distanceTransform(b);
+    let sumAB = 0, sumBA = 0;
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i]) sumAB += distanceToB[i];
+      if (b[i]) sumBA += distanceToA[i];
+    }
+    return (sumAB / countA + sumBA / countB) / 2;
+  }
+
+  function recognizeGlyph(group) {
+    const targetMask = buildMask(group.strokes, group.bounds);
+    if (!targetMask) return null;
+    const ranked = [];
+    for (const template of GLYPH_TEMPLATES) {
+      if (!template.mask) template.mask = buildMask(null, template.paths, template.maskAspect);
+      if (!template.mask) continue;
+      ranked.push({ template, score: maskDistance(targetMask, template.mask) });
+    }
+    ranked.sort((a, b) => a.score - b.score);
+    if (ranked.length < 2) return null;
+    const best = ranked[0], second = ranked[1];
+    if (best.score > 7.8 || second.score - best.score < .55) return null;
+    return best.template;
+  }
+
+  function median(values) {
+    if (!values.length) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  }
+
+  function createCorrectedGlyphStrokes(glyph, x, y, height) {
+    const template = glyph.template;
+    const width = height * template.layoutAspect;
+    const sourceWidths = glyph.strokes.map(stroke => Number(stroke.width) || 3).filter(Number.isFinite);
+    const penWidth = Math.max(2.2, Math.min(5.5, median(sourceWidths) || 3));
+    const color = glyph.strokes[0]?.color || "#315eea";
+    const result = [];
+    for (const pathPoints of template.paths) {
+      const points = pathPoints.map(([px, py]) => ({ x: x + px * width, y: y + py * height }));
+      if (points.length === 1) points.push({ x: points[0].x + .1, y: points[0].y + .1 });
+      result.push({ id: makeId(), color, width: penWidth, points });
+    }
+    return result;
+  }
+
+  function buildCorrectedExpression(strokes) {
+    if (!strokes.length || strokes.length > 36) return null;
+    const groups = groupInkStrokes(strokes);
+    if (!groups.length || groups.length > 14) return null;
+    const glyphs = groups.map(group => ({
+      ...group,
+      template: recognizeGlyph(group)
+    }));
+    // Avoid modifying a line of handwriting when even one symbol is uncertain.
+    if (glyphs.some(glyph => !glyph.template)) return null;
+
+    const sizeSources = glyphs
+      .filter(glyph => !["−", "="].includes(glyph.template.char))
+      .map(glyph => Math.max(glyph.bounds.height, glyph.bounds.width * .45));
+    const fallbackSize = Math.max(30, ...glyphs.map(glyph => glyph.bounds.width * .72));
+    const commonHeight = Math.max(28, Math.min(150, median(sizeSources) || fallbackSize));
+    const baseline = Math.max(...glyphs.map(glyph => glyph.bounds.maxY));
+    const originalGaps = glyphs.slice(1).map((glyph, index) =>
+      Math.max(0, glyph.bounds.minX - glyphs[index].bounds.maxX)
+    );
+    const gap = Math.max(commonHeight * .13, Math.min(commonHeight * .42, median(originalGaps) || commonHeight * .2));
+
+    const replacement = [];
+    if (glyphs.length === 1) {
+      const glyph = glyphs[0];
+      const width = commonHeight * glyph.template.layoutAspect;
+      const x = (glyph.bounds.minX + glyph.bounds.maxX) / 2 - width / 2;
+      const y = baseline - commonHeight * (["−", "="].includes(glyph.template.char) ? .55 : 1);
+      replacement.push(...createCorrectedGlyphStrokes(glyph, x, y, commonHeight));
+    } else {
+      let cursorX = glyphs[0].bounds.minX;
+      for (const glyph of glyphs) {
+        const y = baseline - commonHeight * (["−", "="].includes(glyph.template.char) ? .55 : 1);
+        replacement.push(...createCorrectedGlyphStrokes(glyph, cursorX, y, commonHeight));
+        cursorX += commonHeight * glyph.template.layoutAspect + gap;
+      }
+    }
+    return replacement.length ? replacement : null;
+  }
+
+  function applyAutoCorrection(strokeIds) {
+    if (!autoCorrectionEnabled || !strokeIds.length) return;
+    const idSet = new Set(strokeIds);
+    const original = state.strokes.filter(stroke => idSet.has(stroke.id));
+    if (original.length !== idSet.size) return;
+    const replacement = buildCorrectedExpression(original);
+    if (!replacement) return;
+
+    const firstIndex = Math.min(...state.strokes.map((stroke, index) =>
+      idSet.has(stroke.id) ? index : Infinity
+    ));
+    const remaining = state.strokes.filter(stroke => !idSet.has(stroke.id));
+    remaining.splice(Math.min(firstIndex, remaining.length), 0, ...replacement);
+    state.strokes = remaining;
+    // Update only the vector layer. Re-rendering cards would restart YouTube videos.
+    renderStrokes();
+    updateEmptyHint();
+    saveWorkspace();
+    showToast("Desenho reconhecido e alinhado.");
+  }
+
+  function scheduleAutoCorrection(strokeId) {
+    if (!autoCorrectionEnabled) return;
+    pendingCorrectionIds.push(strokeId);
+    clearTimeout(autoCorrectionTimer);
+    autoCorrectionTimer = setTimeout(() => {
+      if (activePointer?.kind === "draw") {
+        scheduleAutoCorrectionRetry();
+        return;
+      }
+      const batch = [...new Set(pendingCorrectionIds)];
+      pendingCorrectionIds = [];
+      autoCorrectionTimer = null;
+      applyAutoCorrection(batch);
+    }, 1150);
+  }
+
+  function scheduleAutoCorrectionRetry() {
+    clearTimeout(autoCorrectionTimer);
+    autoCorrectionTimer = setTimeout(() => {
+      if (activePointer?.kind === "draw") {
+        scheduleAutoCorrectionRetry();
+        return;
+      }
+      const batch = [...new Set(pendingCorrectionIds)];
+      pendingCorrectionIds = [];
+      autoCorrectionTimer = null;
+      applyAutoCorrection(batch);
+    }, 450);
+  }
+
   function createCardElement(element) {
     const card = document.createElement("article");
     card.className = `board-card ${element.type}-card${state.selectedId === element.id ? " selected" : ""}`;
@@ -531,7 +922,7 @@
     lastPointerWorld = worldPoint;
 
     if (currentTool === "pen" && !action) {
-      pushHistory();
+      if (!autoCorrectionEnabled || !pendingCorrectionIds.length) pushHistory();
       const stroke = { id: makeId(), color: $("#penColor").value, width: Number($("#penSize").value), points: [worldPoint] };
       state.strokes.push(stroke);
       activePointer = { kind: "draw", strokeId: stroke.id };
@@ -628,6 +1019,7 @@
   function endPointer() {
     if (!activePointer) return;
     const finishedKind = activePointer.kind;
+    const finishedStrokeId = finishedKind === "draw" ? activePointer.strokeId : null;
     const changed = ["draw", "erase", "pan", "moveCard", "resizeCard"].includes(finishedKind);
     activePointer = null;
     document.body.classList.remove("is-drawing", "is-panning");
@@ -638,6 +1030,7 @@
       if (finishedKind === "draw" || finishedKind === "erase") renderStrokes();
       updateEmptyHint();
       saveWorkspace();
+      if (finishedStrokeId) scheduleAutoCorrection(finishedStrokeId);
     }
   }
 
@@ -700,6 +1093,8 @@
 
   document.querySelectorAll("[data-tool]").forEach(button => button.addEventListener("click", () => setTool(button.dataset.tool)));
   document.querySelectorAll("[data-add]").forEach(button => button.addEventListener("click", () => addByType(button.dataset.add)));
+  $("#autoCorrectBtn").addEventListener("click", toggleAutoCorrection);
+  updateAutoCorrectionButton();
   $("#undoBtn").addEventListener("click", undo);
   $("#redoBtn").addEventListener("click", redo);
   $("#zoomInBtn").addEventListener("click", () => {
