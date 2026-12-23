@@ -627,12 +627,15 @@
 
   function endPointer() {
     if (!activePointer) return;
-    const changed = ["draw", "erase", "pan", "moveCard", "resizeCard"].includes(activePointer.kind);
+    const finishedKind = activePointer.kind;
+    const changed = ["draw", "erase", "pan", "moveCard", "resizeCard"].includes(finishedKind);
     activePointer = null;
     document.body.classList.remove("is-drawing", "is-panning");
     if (changed) {
-      renderView();
-      renderElements();
+      // Keep existing card DOM (especially YouTube iframes) alive after drawing.
+      // Each interaction already updates only the layer/card it affects.
+      if (finishedKind === "pan") renderView();
+      if (finishedKind === "draw" || finishedKind === "erase") renderStrokes();
       updateEmptyHint();
       saveWorkspace();
     }
