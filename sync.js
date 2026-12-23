@@ -15,6 +15,7 @@
   let conflictState = null;
   let pollTimer = null;
   let pushTimer = null;
+  let pushRetryTimer = null;
   let prompted = false;
 
   const status = document.getElementById("syncStatus");
@@ -314,11 +315,16 @@
         clearQueue();
       }
       statusText("Sincronização conectada");
+      clearTimeout(pushRetryTimer);
     } catch (_) {
       localPending = true;
       if (!dirtyDuringSync || !pendingSnapshot) pendingSnapshot = target;
       writeQueue(pendingSnapshot);
       statusText("Offline — alterações guardadas neste dispositivo");
+      clearTimeout(pushRetryTimer);
+      pushRetryTimer = setTimeout(() => {
+        if (localPending && pendingSnapshot && !conflictState) pushLocal(pendingSnapshot);
+      }, 5000);
     } finally {
       syncing = false;
       const retrySnapshot = dirtyDuringSync && connected && !conflictState ? pendingSnapshot : null;
