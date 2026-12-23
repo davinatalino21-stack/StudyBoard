@@ -74,11 +74,12 @@
 
       if (Number(remote.revision || 0) > 0) {
         window.StudyBoard.replaceState(remote);
+        lastRevision = Number(remote.revision || 0);
       } else if (localHasContent) {
         await pushLocal(local);
+      } else {
+        lastRevision = 0;
       }
-
-      lastRevision = Number(remote.revision || 0);
       connected = true;
       statusText("Sincronização conectada");
       clearInterval(pollTimer);
