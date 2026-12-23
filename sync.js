@@ -37,6 +37,13 @@
     return fetch(url.toString(), { ...options, headers: headers(options.headers || {}) });
   }
 
+  function contentSnapshot(snapshot) {
+    return {
+      elements: Array.isArray(snapshot?.elements) ? snapshot.elements : [],
+      strokes: Array.isArray(snapshot?.strokes) ? snapshot.strokes : []
+    };
+  }
+
   async function ensureToken() {
     if (token || prompted) return Boolean(token);
     prompted = true;
@@ -107,7 +114,7 @@
       const response = await request("/api/board", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(snapshot)
+        body: JSON.stringify(contentSnapshot(snapshot))
       });
       if (response.status === 401) {
         connected = false;
@@ -131,8 +138,9 @@
 
   function schedulePush(snapshot) {
     localPending = true;
+    const content = contentSnapshot(snapshot || window.StudyBoard.getState());
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => pushLocal(snapshot), 350);
+    pushTimer = setTimeout(() => pushLocal(content), 350);
   }
 
   async function pollRemote() {
