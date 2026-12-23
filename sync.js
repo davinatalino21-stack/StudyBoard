@@ -2,6 +2,7 @@
   "use strict";
 
   const TOKEN_KEY = "studyboardAccessToken";
+  const API_BASE = "https://davidumbproxmax-studyboard-backend.hf.space";
   let token = sessionStorage.getItem(TOKEN_KEY) || "";
   let lastRevision = null;
   let connected = false;
@@ -27,7 +28,8 @@
   }
 
   async function request(path, options = {}) {
-    return fetch(path, { ...options, headers: headers(options.headers || {}) });
+    const url = new URL(path, API_BASE);
+    return fetch(url.toString(), { ...options, headers: headers(options.headers || {}) });
   }
 
   async function ensureToken() {
