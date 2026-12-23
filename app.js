@@ -383,9 +383,13 @@
   function groupInkStrokes(strokes) {
     const entries = strokes.map(stroke => ({ stroke, bounds: getStrokeBounds(stroke) })).filter(item => item.bounds);
     if (!entries.length) return [];
-    const whole = unionBounds(entries.map(item => item.bounds));
-    const referenceHeight = Math.max(18, whole.height, ...entries.map(item => item.bounds.height));
-    const maxXGap = Math.max(8, referenceHeight * .15);
+    // Estimate one glyph's scale from the strokes themselves, not the entire
+    // expression canvas. This keeps characters on separate lines apart.
+    const strokeScale = median(entries.map(item =>
+      Math.max(item.bounds.height, item.bounds.width * .35)
+    ));
+    const referenceHeight = Math.max(18, strokeScale || 18);
+    const maxXGap = Math.max(7, referenceHeight * .17);
     const maxYGap = Math.max(8, referenceHeight * 1.15);
     const parents = entries.map((_, index) => index);
     const find = index => parents[index] === index ? index : (parents[index] = find(parents[index]));
