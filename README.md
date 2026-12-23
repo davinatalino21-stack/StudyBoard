@@ -36,7 +36,7 @@ O site usa `sync.js` para sincronizar as alterações locais com o servidor e co
 
 ## Executar localmente
 
-Requer Python 3.11 ou superior.
+Requer Python 3.11 ou superior. O servidor carrega automaticamente as variáveis de um arquivo local `.env`.
 
 1. Crie um ambiente virtual e instale as dependências:
 
