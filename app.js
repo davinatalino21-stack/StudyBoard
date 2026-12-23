@@ -657,11 +657,7 @@
     importWorkspace(event.target.files?.[0]);
     event.target.value = "";
   });
-  $("#exportBtn").addEventListener("contextmenu", event => {
-    event.preventDefault();
-    $("#importInput").click();
-  });
-  $("#exportBtn").title = "Clique para exportar; clique com o botão direito para importar um backup";
+  $("#importBtn").addEventListener("click", () => $("#importInput").click());
   $("#clearBtn").addEventListener("click", clearBoard);
   $("#helpBtn").addEventListener("click", () => $("#helpDialog").showModal());
   $("#firstFormulaBtn").addEventListener("click", () => addFormula());
