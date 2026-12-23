@@ -1,0 +1,151 @@
+(() => {
+  "use strict";
+
+  const TOKEN_KEY = "studyboardAccessToken";
+  let token = sessionStorage.getItem(TOKEN_KEY) || "";
+  let lastRevision = null;
+  let connected = false;
+  let syncing = false;
+  let localPending = false;
+  let pollTimer = null;
+  let pushTimer = null;
+  let prompted = false;
+
+  const status = document.getElementById("syncStatus");
+  const statusText = (message) => { if (status) status.textContent = message; };
+
+  if (window.location.protocol === "file:") {
+    statusText("Abra pelo servidor para sincronizar");
+    return;
+  }
+
+  function headers(extra = {}) {
+    return {
+      ...extra,
+      ...(token ? { Authorization: "Bearer " + token } : {})
+    };
+  }
+
+  async function request(path, options = {}) {
+    return fetch(path, { ...options, headers: headers(options.headers || {}) });
+  }
+
+  async function ensureToken() {
+    if (token || prompted) return Boolean(token);
+    prompted = true;
+    const entered = window.prompt("Digite o token de acesso configurado no servidor StudyBoard:");
+    if (!entered || !entered.trim()) {
+      statusText("Aguardando token de acesso");
+      return false;
+    }
+    token = entered.trim();
+    sessionStorage.setItem(TOKEN_KEY, token);
+    return true;
+  }
+
+  async function initialConnect() {
+    try {
+      let response = await request("/api/board");
+      if (response.status === 401) {
+        token = "";
+        if (!await ensureToken()) return;
+        response = await request("/api/board");
+      }
+      if (response.status === 503) {
+        statusText("Configure o token do servidor");
+        return;
+      }
+      if (!response.ok) {
+        statusText(response.status === 401 ? "Token inválido" : "Servidor indisponível");
+        return;
+      }
+
+      const remote = await response.json();
+      const local = window.StudyBoard.getState();
+      const localHasContent = local.elements.length > 0 || local.strokes.length > 0;
+
+      if (Number(remote.revision || 0) > 0) {
+        window.StudyBoard.replaceState(remote);
+      } else if (localHasContent) {
+        await pushLocal(local);
+      }
+
+      lastRevision = Number(remote.revision || 0);
+      connected = true;
+      statusText("Sincronização conectada");
+      clearInterval(pollTimer);
+      pollTimer = setInterval(pollRemote, 2500);
+    } catch (_) {
+      statusText("Servidor não conectado");
+    }
+  }
+
+  async function pushLocal(snapshot) {
+    if (!token || syncing) {
+      localPending = true;
+      return;
+    }
+    syncing = true;
+    localPending = false;
+    try {
+      const response = await request("/api/board", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(snapshot)
+      });
+      if (response.status === 401) {
+        connected = false;
+        sessionStorage.removeItem(TOKEN_KEY);
+        token = "";
+        statusText("Token expirado ou inválido");
+        return;
+      }
+      if (!response.ok) throw new Error("sync failed");
+      const remote = await response.json();
+      lastRevision = Number(remote.revision || 0);
+      connected = true;
+      statusText("Sincronização conectada");
+    } catch (_) {
+      statusText("Falha ao sincronizar");
+    } finally {
+      syncing = false;
+      if (localPending) schedulePush(window.StudyBoard.getState());
+    }
+  }
+
+  function schedulePush(snapshot) {
+    localPending = true;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => pushLocal(snapshot), 350);
+  }
+
+  async function pollRemote() {
+    if (!connected || syncing || localPending) return;
+    try {
+      const response = await request("/api/board");
+      if (response.status === 401) {
+        connected = false;
+        clearInterval(pollTimer);
+        statusText("Reconecte com seu token");
+        return;
+      }
+      if (!response.ok) return;
+      const remote = await response.json();
+      const revision = Number(remote.revision || 0);
+      if (lastRevision !== null && revision !== lastRevision) {
+        window.StudyBoard.replaceState(remote);
+        lastRevision = revision;
+        statusText("Quadro atualizado pelo ChatGPT");
+      }
+    } catch (_) {
+      statusText("Tentando reconectar…");
+    }
+  }
+
+  window.addEventListener("studyboard:local-change", (event) => {
+    if (!connected) return;
+    schedulePush(event.detail || window.StudyBoard.getState());
+  });
+
+  initialConnect();
+})();
