@@ -959,6 +959,7 @@
     const members = state.elements.filter(item => ids.includes(item.id));
     const grouped = members.length > 1 && members[0].groupId && members.every(item => item.groupId === members[0].groupId);
     $("#groupSelectionBtn").textContent = grouped ? "Desagrupar" : "Agrupar";
+    $("#groupSelectionBtn").disabled = ids.length < 2;
   }
 
   function duplicateSelection() {
@@ -1376,6 +1377,7 @@
         originHeight: item.height || card.offsetHeight
       };
       renderElements();
+      updateSelectionToolbar();
       viewport.setPointerCapture?.(event.pointerId);
       event.preventDefault();
       return;
@@ -1453,6 +1455,7 @@
         activePointer = { kind: "moveCard", pointerId: event.pointerId, id, clientX: event.clientX, clientY: event.clientY, originX: item.x, originY: item.y };
       }
       renderElements();
+      updateSelectionToolbar();
       viewport.setPointerCapture?.(event.pointerId);
       event.preventDefault();
       return;
