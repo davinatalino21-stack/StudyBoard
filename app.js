@@ -311,7 +311,7 @@
       circlePoints(.5,.18,.055,.055,12),
       circlePoints(.5,.82,.055,.055,12)
     ]},
-    { char: "=", maskAspect: 2.7, layoutAspect: .62, paths: [
+    { char: "=", maskAspect: 2.0, layoutAspect: .62, paths: [
       [[.12,.36],[.88,.36]],
       [[.12,.64],[.88,.64]]
     ]},
