@@ -1713,6 +1713,59 @@
     showToast("Modelo criado como uma página independente.");
   }
 
+  let verifiedExerciseSteps = [];
+
+  function openExerciseMode() {
+    verifiedExerciseSteps = [];
+    $("#exerciseResult").className = "exercise-result";
+    $("#exerciseResult").textContent = "O resultado da verificação aparecerá aqui.";
+    $("#exerciseSteps").replaceChildren();
+    $("#exercisePrevious").value = "";
+    $("#exerciseNext").value = "";
+    $("#exerciseDialog").showModal();
+  }
+
+  async function checkExerciseStep() {
+    const previous = $("#exercisePrevious").value.trim();
+    const next = $("#exerciseNext").value.trim();
+    if (!previous || !next) {
+      $("#exerciseResult").textContent = "Preencha as duas etapas.";
+      return;
+    }
+    const button = $("#checkExerciseStepBtn");
+    button.disabled = true;
+    button.textContent = "Verificando…";
+    try {
+      if (!window.StudyBoardAI?.checkStep) throw new Error("O verificador matemático não está disponível. Atualize a página e conecte o servidor.");
+      const result = await window.StudyBoardAI.checkStep(previous, next);
+      const output = $("#exerciseResult");
+      output.className = "exercise-result " + (result.correct ? "correct" : "incorrect");
+      output.textContent = result.message || (result.correct ? "Etapa equivalente." : "A transformação não preservou a relação.");
+      if (result.correct) {
+        verifiedExerciseSteps.push(next);
+        const entry = document.createElement("div");
+        entry.textContent = `✓ ${next}`;
+        $("#exerciseSteps").appendChild(entry);
+        $("#exercisePrevious").value = next;
+        $("#exerciseNext").value = "";
+      }
+    } catch (error) {
+      $("#exerciseResult").className = "exercise-result incorrect";
+      $("#exerciseResult").textContent = error.message || "Não foi possível verificar esta etapa.";
+    } finally {
+      button.disabled = false;
+      button.textContent = "Verificar etapa";
+    }
+  }
+
+  function addExerciseStepsToBoard() {
+    if (!verifiedExerciseSteps.length) { showToast("Verifique ao menos uma etapa primeiro."); return; }
+    const content = ["Etapas verificadas", ...verifiedExerciseSteps.map((step, index) => `${index + 1}. ${step}`)].join("\n");
+    addElement("text", content);
+    $("#exerciseDialog").close();
+    verifiedExerciseSteps = [];
+  }
+
   function downloadText(filename, content, mime = "text/plain;charset=utf-8") {
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
