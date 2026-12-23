@@ -313,6 +313,7 @@
 
   async function createMathVector(latex, bounds, color) {
     if (!window.MathJax?.tex2svgPromise) throw new Error("O renderizador matemático ainda está carregando. Tente novamente.");
+    if (window.MathJax.startup?.promise) await window.MathJax.startup.promise;
     const rendered = await window.MathJax.tex2svgPromise(latex, { display: true });
     const sourceSvg = rendered.querySelector("svg");
     if (!sourceSvg) throw new Error("A IA reconheceu a expressão, mas não consegui desenhá-la.");
@@ -323,12 +324,13 @@
     let width = height * aspect;
     const maxWidth = Math.max(bounds.width * 1.9, height * 1.5);
     if (width > maxWidth) { width = maxWidth; height = width / aspect; }
+    const x = bounds.minX;
+    const y = (bounds.minY + bounds.maxY) / 2 - height / 2;
     return {
       id: makeId(), type: "math", latex,
       svgMarkup: new XMLSerializer().serializeToString(sourceSvg),
-      x: bounds.minX, y: (bounds.minY + bounds.maxY) / 2 - height / 2,
-      width, height, color: color || "#202538",
-      bounds: { minX: bounds.minX, minY: bounds.minY, maxX: bounds.maxX, maxY: bounds.maxY }
+      x, y, width, height, color: color || "#202538",
+      bounds: { minX: x, minY: y, maxX: x + width, maxY: y + height }
     };
   }
 
