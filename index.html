@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
   <script defer src="app.js"></script>
-  <script defer src="sync.js?v=139d9d5"></script>
+  <script defer src="sync.js?v=bridge1"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -101,9 +101,15 @@
         </div>
         <section class="panel-card">
           <div class="panel-card-icon blue">✦</div>
-          <h3>Assistente conectado em breve</h3>
-          <p>O próximo passo é conectar o ChatGPT para que ele possa inserir fórmulas, questões, explicações e vídeos diretamente neste quadro.</p>
-          <div class="connection-status"><span class="status-dot muted"></span> Integração ainda não configurada</div>
+          <h3>Conectar ao ChatGPT</h3>
+          <p>Gere um código temporário para autorizar comandos no quadro, sem compartilhar seu token principal.</p>
+          <div class="connection-status"><span class="status-dot"></span> Sincronização protegida pelo seu token</div>
+          <button class="pair-button" id="pairChatgptBtn">Gerar código para ChatGPT</button>
+          <div class="pair-code-panel" id="pairCodePanel" hidden>
+            <strong id="pairCodeText">—</strong>
+            <button class="copy-pair-button" id="copyPairCodeBtn">Copiar código</button>
+            <small id="pairCodeExpiry">Válido por 3 minutos · uso único</small>
+          </div>
         </section>
         <section class="panel-section">
           <h3>Adicionar ao quadro</h3>
