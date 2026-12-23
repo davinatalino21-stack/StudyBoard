@@ -33,6 +33,8 @@ def auth(token: str | None) -> None:
         raise ValueError("Token de acesso ausente ou inválido.")
 
 def auth_header(value: str | None) -> None:
+    if not TOKEN:
+        raise HTTPException(503, "Configure STUDYBOARD_ACCESS_TOKEN nos Secrets do Space.")
     if not value or not value.lower().startswith("bearer "):
         raise HTTPException(401, "Envie Authorization: Bearer <token>.")
     try:
