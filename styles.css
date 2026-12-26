@@ -531,3 +531,9 @@ body.dark-mode .toast { background:#e1e6f1; color:#202637; }
 body.dark-mode .video-frame { background:#101522; }
 @media (max-width:960px) and (pointer:coarse) { body.dark-mode.mobile-draw-mode .board-viewport { background:#171c29; } }
 @media print { body.dark-mode, body.dark-mode .board-viewport { color:#202538; background:white; } body.dark-mode .board-card { color:#202538; background:white; } }
+
+.video-jump-button { display:inline-flex; align-items:center; justify-content:center; margin:9px 10px 0 0; padding:7px 11px; border:1px solid #cbd5f4; border-radius:8px; background:#eef2ff; color:#3452a5; font:600 12px inherit; cursor:pointer; }
+.video-jump-button:hover { background:#e1e8ff; }
+.video-jump-button[hidden] { display:none; }
+body.dark-mode .video-jump-button { background:#303b57; border-color:#4a5b85; color:#cbd5ff; }
+body.dark-mode .video-jump-button:hover { background:#3a496b; }
