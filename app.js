@@ -694,7 +694,8 @@
       const videoId = youtubeId(element.url || "");
       if (videoId) {
         const iframe = document.createElement("iframe");
-        iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}`;
+        const startSeconds = youtubeStartSeconds(element.url || '');
+        iframe.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoId) + (startSeconds ? '?start=' + startSeconds : '');
         iframe.title = element.title || "Vídeo do YouTube";
         iframe.loading = "lazy";
         iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
@@ -706,13 +707,27 @@
         fallback.textContent = "Este link não parece ser um vídeo válido do YouTube.";
         frame.appendChild(fallback);
       }
+      const jumpButton = document.createElement("button");
+      jumpButton.className = "video-jump-button";
+      jumpButton.type = "button";
+      jumpButton.textContent = "Ir para o trecho";
+      jumpButton.hidden = !videoId || youtubeStartSeconds(element.url || "") <= 0;
+      jumpButton.title = "Reiniciar o vídeo no trecho indicado pelo link";
+      jumpButton.addEventListener("pointerdown", event => event.stopPropagation());
+      jumpButton.addEventListener("click", event => {
+        event.stopPropagation();
+        const currentFrame = frame.querySelector("iframe");
+        const start = youtubeStartSeconds(element.url || "");
+        if (!currentFrame || !start) return;
+        currentFrame.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(videoId) + "?start=" + start + "&autoplay=1";
+      });
       const link = document.createElement("a");
       link.className = "video-link";
       link.href = youtubeId(element.url || "") ? element.url : "#";
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.textContent = element.url || "Link não informado";
-      card.append(frame, link);
+      card.append(frame, jumpButton, link);
     }
 
     const resizeHandle = document.createElement("button");
@@ -854,6 +869,17 @@
     let solution = answer;
     if (solution === undefined) solution = window.prompt("Digite a resposta ou resolução (opcional):", "");
     return addElement("question", String(question), { answer: solution || "", title: title || "Questão para praticar" });
+  }
+
+  function youtubeStartSeconds(url) {
+    try {
+      const parsed = new URL(url);
+      const raw = parsed.searchParams.get('t') || parsed.searchParams.get('start') || '';
+      if (/^\d+$/.test(raw)) return Number(raw);
+      const match = raw.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/i);
+      if (!match) return 0;
+      return Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3] || 0);
+    } catch (_) { return 0; }
   }
 
   function youtubeId(url) {
