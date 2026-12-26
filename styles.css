@@ -489,3 +489,45 @@ body.document-annotation-mode .document-annotation-layer { pointer-events: auto;
   body.mobile-draw-mode .exercise-open-button { top: calc(10px + env(safe-area-inset-top)); right: 10px; bottom: auto; height: 34px; }
   body.mobile-draw-mode .selection-toolbar { display: none !important; }
 }
+
+/* Tema escuro — aplicado sem alterar o conteúdo nem a disposição do quadro. */
+body.dark-mode { color-scheme: dark; --ink:#e7eaf3; --muted:#a1a9bd; --line:#343b4d; --panel:#202637; --canvas:#171c29; --soft-blue:#29375f; background:#151a26; }
+body.dark-mode .topbar, body.dark-mode .tool-rail, body.dark-mode .side-panel { background:#202637; border-color:#343b4d; }
+body.dark-mode .document-name, body.dark-mode .zoom-label, body.dark-mode .board-hint, body.dark-mode .board-footer, body.dark-mode .eyebrow, body.dark-mode .panel-section h3, body.dark-mode .panel-bottom { color:#929db4; }
+body.dark-mode .icon-button, body.dark-mode .tool-button, body.dark-mode .secondary-button { color:#c2c9d8; }
+body.dark-mode .icon-button:hover, body.dark-mode .tool-button:hover, body.dark-mode .panel-action:hover { background:#2b3449; color:#f1f3f8; }
+body.dark-mode .secondary-button { background:#252e42; border-color:#414b62; }
+body.dark-mode .secondary-button:hover { background:#303b54; }
+body.dark-mode .board-viewport { background:#1b2231; border-color:#394257; }
+body.dark-mode .board-grid { background-image:radial-gradient(#394257 1px, transparent 1px); }
+body.dark-mode .empty-hint, body.dark-mode .empty-hint span, body.dark-mode .board-coordinates { color:#929db4; }
+body.dark-mode .empty-hint strong { color:#e1e6f1; }
+body.dark-mode .empty-icon, body.dark-mode .hint-button { background:#29375f; color:#b9c8ff; border-color:#3c4e7d; }
+body.dark-mode kbd { background:#252e42; border-color:#414b62; color:#c2c9d8; }
+body.dark-mode .panel-card { background:linear-gradient(145deg,#252e42,#20283a); border-color:#3a455d; }
+body.dark-mode .panel-card p, body.dark-mode .connection-status, body.dark-mode .panel-note p, body.dark-mode .panel-action small { color:#a0abc0; }
+body.dark-mode .connection-status { border-color:#3a455d; }
+body.dark-mode .panel-action strong, body.dark-mode .panel-top h2, body.dark-mode .panel-section h3 { color:#e1e6f1; }
+body.dark-mode .panel-note { background:#252e42; border-color:#3a455d; }
+body.dark-mode .panel-note strong { color:#c2cbe0; }
+body.dark-mode .board-card { color:#e7eaf3; background:#252e40; border-color:#414b62; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+body.dark-mode .card-header { background:#20283a; border-color:#39445b; }
+body.dark-mode .card-kind, body.dark-mode .card-action { color:#aab5ca; }
+body.dark-mode .card-action:hover { color:#cbd5ff; background:#303d5d; }
+body.dark-mode .card-content, body.dark-mode .question-prompt { color:#d2d8e6; }
+body.dark-mode .question-title { color:#f0f2f8; }
+body.dark-mode .answer-area { background:#303b57; color:#d4ddff; }
+body.dark-mode .reveal-answer { background:#303b57; color:#c6d2ff; }
+body.dark-mode .formula-label, body.dark-mode .video-link { color:#b2c1ff; }
+body.dark-mode .help-dialog, body.dark-mode .feature-dialog { color:#e7eaf3; background:#202637; border-color:#414b62; }
+body.dark-mode .help-dialog input, body.dark-mode .help-dialog textarea, body.dark-mode .feature-dialog input, body.dark-mode .feature-dialog textarea { color:#e7eaf3; background:#171e2c; border-color:#414b62; }
+body.dark-mode .shortcut-list div, body.dark-mode .feature-intro, body.dark-mode .dialog-footnote { color:#aab5ca; }
+body.dark-mode .pair-code-panel { background:#29334b; border-color:#414f75; }
+body.dark-mode .pair-code-panel strong { color:#cbd5ff; }
+body.dark-mode .copy-pair-button { background:#252e42; border-color:#414f75; color:#cbd5ff; }
+body.dark-mode .focus-float-btn { color:#e1e6f1; background:rgba(32,38,55,.96); border-color:#414b62; }
+body.dark-mode .resize-handle { background:#647fe8; }
+body.dark-mode .toast { background:#e1e6f1; color:#202637; }
+body.dark-mode .video-frame { background:#101522; }
+@media (max-width:960px) and (pointer:coarse) { body.dark-mode.mobile-draw-mode .board-viewport { background:#171c29; } }
+@media print { body.dark-mode, body.dark-mode .board-viewport { color:#202538; background:white; } body.dark-mode .board-card { color:#202538; background:white; } }
