@@ -34,6 +34,7 @@
   const grid = $("#boardGrid");
 
   const escapeText = (value) => String(value ?? "");
+  const normalizeLatexEscapes = (value) => String(value ?? "").replace(/\\\\/g, "\\");
   const makeId = () => "sb_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
   const clone = (value) => JSON.parse(JSON.stringify(value));
   let clipboardElements = [];
@@ -648,10 +649,10 @@
       title.textContent = element.title || "Pratique";
       const prompt = document.createElement("div");
       prompt.className = "question-prompt";
-      prompt.textContent = element.content || "";
+      prompt.textContent = normalizeLatexEscapes(element.content || "");
       const answer = document.createElement("div");
       answer.className = "answer-area";
-      answer.textContent = element.answer || "Nenhuma resposta foi adicionada.";
+      answer.textContent = normalizeLatexEscapes(element.answer || "Nenhuma resposta foi adicionada.");
       const reveal = document.createElement("button");
       reveal.className = "reveal-answer";
       reveal.type = "button";
