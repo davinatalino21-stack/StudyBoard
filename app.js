@@ -284,6 +284,27 @@
     return points.map((point, index) => `${index ? "L" : "M"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ");
   }
 
+  const THEME_MODE_KEY = "studyboard-theme-mode-v1";
+  let darkModeEnabled = false;
+  try { darkModeEnabled = localStorage.getItem(THEME_MODE_KEY) === "dark"; } catch (_) {}
+  function updateThemeMode() {
+    document.body.classList.toggle("dark-mode", darkModeEnabled);
+    const button = $("#themeToggleBtn");
+    if (button) {
+      button.textContent = darkModeEnabled ? "☀ Tema claro" : "☾ Tema escuro";
+      button.title = darkModeEnabled ? "Ativar modo claro" : "Ativar modo escuro";
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-pressed", String(darkModeEnabled));
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", darkModeEnabled ? "#171b27" : "#f7f8fc");
+  }
+  function toggleThemeMode() {
+    darkModeEnabled = !darkModeEnabled;
+    try { localStorage.setItem(THEME_MODE_KEY, darkModeEnabled ? "dark" : "light"); } catch (_) {}
+    updateThemeMode();
+  }
+  updateThemeMode();
   const FOCUS_MODE_KEY = "studyboard-focus-mode-v1";
   let focusModeEnabled = false;
   try {
@@ -768,7 +789,7 @@
           world.appendChild(replacement);
         }
         card = replacement;
-        if (element.type === "formula" && window.MathJax?.typesetPromise) {
+        if ((element.type === "formula" || element.type === "question") && window.MathJax?.typesetPromise) {
           window.MathJax.typesetPromise([card]).catch(() => {});
         }
       }
@@ -1867,6 +1888,7 @@
   document.querySelectorAll("[data-tool]").forEach(button => button.addEventListener("click", () => setTool(button.dataset.tool)));
   document.querySelectorAll("[data-add]").forEach(button => button.addEventListener("click", () => addByType(button.dataset.add)));
   $("#focusModeBtn").addEventListener("click", toggleFocusMode);
+  $("#themeToggleBtn").addEventListener("click", toggleThemeMode);
   // Delegação em captura: o botão fixo fica fora do canvas e não depende
   // dos eventos de pointer usados para desenhar e arrastar no quadro.
   document.addEventListener("click", event => {
